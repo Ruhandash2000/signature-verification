@@ -11,92 +11,85 @@
     queryFile: null,
     refPreviewUrl: null,
     queryPreviewUrl: null,
+    refBbox: null,
+    queryBbox: null,
+    cropMode: { reference: false, query: false },
+    dragging: null,
   };
 
+  const $ = (id) => document.getElementById(id);
+
   // Header & Stepper
-  const statusBadge = document.getElementById("statusBadge");
-  const statusText = document.getElementById("statusText");
-  const detectorPill = document.getElementById("detectorPill");
-  const step1 = document.getElementById("step1");
-  const step2 = document.getElementById("step2");
-  const step3 = document.getElementById("step3");
+  const statusBadge = $("statusBadge");
+  const statusText = $("statusText");
+  const detectorPill = $("detectorPill");
+  const step1 = $("step1");
+  const step2 = $("step2");
+  const step3 = $("step3");
 
-  // Upload cards
-  const refCard = document.getElementById("refCard");
-  const refReadyPill = document.getElementById("refReadyPill");
-  const refDropzone = document.getElementById("refDropzone");
-  const refInput = document.getElementById("refInput");
-  const refPlaceholder = document.getElementById("refPlaceholder");
-  const refPreview = document.getElementById("refPreview");
-  const refPdfPreview = document.getElementById("refPdfPreview");
-  const refPdfName = document.getElementById("refPdfName");
-  const refPdfMeta = document.getElementById("refPdfMeta");
-  const refHoverOverlay = document.getElementById("refHoverOverlay");
-  const refFileName = document.getElementById("refFileName");
-  const refFileSize = document.getElementById("refFileSize");
-  const refClearBtn = document.getElementById("refClearBtn");
-
-  const queryCard = document.getElementById("queryCard");
-  const queryReadyPill = document.getElementById("queryReadyPill");
-  const queryDropzone = document.getElementById("queryDropzone");
-  const queryInput = document.getElementById("queryInput");
-  const queryPlaceholder = document.getElementById("queryPlaceholder");
-  const queryPreview = document.getElementById("queryPreview");
-  const queryPdfPreview = document.getElementById("queryPdfPreview");
-  const queryPdfName = document.getElementById("queryPdfName");
-  const queryPdfMeta = document.getElementById("queryPdfMeta");
-  const queryHoverOverlay = document.getElementById("queryHoverOverlay");
-  const queryFileName = document.getElementById("queryFileName");
-  const queryFileSize = document.getElementById("queryFileSize");
-  const queryClearBtn = document.getElementById("queryClearBtn");
-
-  // Actions & Status
-  const verifyBtn = document.getElementById("verifyBtn");
-  const swapBtn = document.getElementById("swapBtn");
-  const resetBtn = document.getElementById("resetBtn");
-  const actionHint = document.getElementById("actionHint");
-  const errorBanner = document.getElementById("errorBanner");
-  const loadingSection = document.getElementById("loadingSection");
-  const resultsSection = document.getElementById("resultsSection");
-  const printBtn = document.getElementById("printBtn");
-
-  // Results
-  const summaryCard = document.getElementById("summaryCard");
-  const verdictBadge = document.getElementById("verdictBadge");
-  const verdictNote = document.getElementById("verdictNote");
-  const similarityValue = document.getElementById("similarityValue");
-  const progressTrack = document.getElementById("progressTrack");
-  const progressFill = document.getElementById("progressFill");
-
-  const refBboxMeta = document.getElementById("refBboxMeta");
-  const queryBboxMeta = document.getElementById("queryBboxMeta");
-  const refCroppedImg = document.getElementById("refCroppedImg");
-  const queryCroppedImg = document.getElementById("queryCroppedImg");
-  const refCleanedImg = document.getElementById("refCleanedImg");
-  const queryCleanedImg = document.getElementById("queryCleanedImg");
-
-  const metricDetection = document.getElementById("metricDetection");
-  const metricEngine = document.getElementById("metricEngine");
-  const metricDistance = document.getElementById("metricDistance");
-  const metricThreshold = document.getElementById("metricThreshold");
-  const metricTime = document.getElementById("metricTime");
+  // Actions & Results
+  const verifyBtn = $("verifyBtn");
+  const swapBtn = $("swapBtn");
+  const resetBtn = $("resetBtn");
+  const actionHint = $("actionHint");
+  const errorBanner = $("errorBanner");
+  const loadingSection = $("loadingSection");
+  const resultsSection = $("resultsSection");
+  const printBtn = $("printBtn");
+  const summaryCard = $("summaryCard");
+  const verdictBadge = $("verdictBadge");
+  const verdictNote = $("verdictNote");
+  const similarityValue = $("similarityValue");
+  const progressTrack = $("progressTrack");
+  const progressFill = $("progressFill");
+  const refBboxMeta = $("refBboxMeta");
+  const queryBboxMeta = $("queryBboxMeta");
+  const refCroppedImg = $("refCroppedImg");
+  const queryCroppedImg = $("queryCroppedImg");
+  const refCleanedImg = $("refCleanedImg");
+  const queryCleanedImg = $("queryCleanedImg");
+  const metricDetection = $("metricDetection");
+  const metricEngine = $("metricEngine");
+  const metricDistance = $("metricDistance");
+  const metricThreshold = $("metricThreshold");
+  const metricTime = $("metricTime");
 
   // Lightbox
-  const lightboxModal = document.getElementById("lightboxModal");
-  const lightboxBackdrop = document.getElementById("lightboxBackdrop");
-  const lightboxTitle = document.getElementById("lightboxTitle");
-  const lightboxImg = document.getElementById("lightboxImg");
-  const lightboxClose = document.getElementById("lightboxClose");
+  const lightboxModal = $("lightboxModal");
+  const lightboxBackdrop = $("lightboxBackdrop");
+  const lightboxTitle = $("lightboxTitle");
+  const lightboxImg = $("lightboxImg");
+  const lightboxClose = $("lightboxClose");
+
+  function slotEls(slot) {
+    const p = slot === "reference" ? "ref" : "query";
+    return {
+      card: $(p + "Card"),
+      ready: $(p + "ReadyPill"),
+      dropzone: $(p + "Dropzone"),
+      input: $(p + "Input"),
+      placeholder: $(p + "Placeholder"),
+      previewWrap: $(p + "PreviewWrap"),
+      preview: $(p + "Preview"),
+      selectBox: $(p + "SelectBox"),
+      pdfPreview: $(p + "PdfPreview"),
+      pdfName: $(p + "PdfName"),
+      pdfMeta: $(p + "PdfMeta"),
+      overlay: $(p + "HoverOverlay"),
+      fileName: $(p + "FileName"),
+      fileSize: $(p + "FileSize"),
+      cropBtn: $(p + "CropBtn"),
+      clearBtn: $(p + "ClearBtn"),
+    };
+  }
 
   function setStepper(stage) {
-    // stage: "upload" | "processing" | "done"
     [step1, step2, step3].forEach((el) => el.classList.remove("step-active", "step-done"));
-    if (stage === "upload") {
-      step1.classList.add("step-active");
-    } else if (stage === "processing") {
+    if (stage === "upload") step1.classList.add("step-active");
+    else if (stage === "processing") {
       step1.classList.add("step-done");
       step2.classList.add("step-active");
-    } else if (stage === "done") {
+    } else {
       step1.classList.add("step-done");
       step2.classList.add("step-done");
       step3.classList.add("step-active");
@@ -126,77 +119,112 @@
 
   function formatFileSize(bytes) {
     if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / 1048576).toFixed(2) + " MB";
   }
 
   function formatDetector(mode) {
-    return mode === "yolov8" ? "YOLOv8 Custom Detector" : "OpenCV Contour Fallback";
+    if (mode === "manual_crop") return "Manual Signature Crop";
+    if (mode === "opencv_id_zone") return "ID Card Zone Detector (OpenCV)";
+    if (mode === "yolov8") return "YOLOv8 Custom Detector";
+    return "OpenCV Contour Fallback";
   }
 
   function formatEngine(mode) {
     return mode === "siamese_cnn" ? "Custom Siamese CNN" : "MVP Baseline Mode (OpenCV SSIM / ORB)";
   }
 
-  function updateControls() {
-    const hasRef = Boolean(state.referenceFile);
-    const hasQuery = Boolean(state.queryFile);
-    const hasBoth = hasRef && hasQuery;
-    const hasAny = hasRef || hasQuery;
+  function applySelectBoxUI(slot) {
+    const els = slotEls(slot);
+    const bbox = slot === "reference" ? state.refBbox : state.queryBbox;
+    const isCropping = state.cropMode[slot];
 
-    verifyBtn.disabled = !hasBoth;
-    swapBtn.classList.toggle("hidden", !hasAny);
-    resetBtn.classList.toggle("hidden", !hasAny && resultsSection.classList.contains("hidden"));
+    els.dropzone.classList.toggle("crop-mode", isCropping);
+    els.cropBtn.classList.toggle("active", isCropping);
+    els.cropBtn.classList.toggle("has-crop", !isCropping && Boolean(bbox));
 
-    if (hasBoth) {
-      actionHint.textContent = "Ready — click above to extract and verify both signatures";
-    } else if (hasRef && !hasQuery) {
-      actionHint.textContent = "Upload the Target Document (Application / Notebook Page) to continue";
-    } else if (!hasRef && hasQuery) {
-      actionHint.textContent = "Upload the Reference Document (ID Card) to continue";
+    if (isCropping) {
+      els.cropBtn.textContent = "Drag on signature...";
+    } else if (bbox) {
+      els.cropBtn.textContent = "Reset Area";
     } else {
-      actionHint.textContent = "Select both documents to begin verification";
+      els.cropBtn.textContent = "Select Area";
+    }
+
+    if (bbox && bbox.length === 4) {
+      els.selectBox.style.left = (bbox[0] * 100).toFixed(2) + "%";
+      els.selectBox.style.top = (bbox[1] * 100).toFixed(2) + "%";
+      els.selectBox.style.width = ((bbox[2] - bbox[0]) * 100).toFixed(2) + "%";
+      els.selectBox.style.height = ((bbox[3] - bbox[1]) * 100).toFixed(2) + "%";
+      els.selectBox.classList.remove("hidden");
+    } else {
+      els.selectBox.classList.add("hidden");
     }
   }
 
-  function applyStatusBadge(status) {
-    const isCNN = status.verifier_mode === "siamese_cnn";
-    const defaultLabel = isCNN ? "Custom Siamese CNN Active" : "MVP Baseline Mode";
-    statusText.textContent = status.status_badge || defaultLabel;
+  function updateControls() {
+    const hr = Boolean(state.referenceFile);
+    const hq = Boolean(state.queryFile);
+    const hb = hr && hq;
+    const ha = hr || hq;
+    verifyBtn.disabled = !hb;
+    swapBtn.classList.toggle("hidden", !ha);
+    resetBtn.classList.toggle("hidden", !ha && resultsSection.classList.contains("hidden"));
+    actionHint.textContent = hb
+      ? "Ready — auto-detect runs automatically, or use 'Select Area' to crop manually"
+      : hr
+      ? "Upload the Target Document (Application / Notebook Page) to continue"
+      : hq
+      ? "Upload the Reference Document (ID Card) to continue"
+      : "Select both documents to begin verification";
+  }
+
+  function applyStatusBadge(st) {
+    const isCnn = st.verifier_mode === "siamese_cnn";
+    statusText.textContent = st.status_badge || (isCnn ? "Custom Siamese CNN Active" : "MVP Baseline Mode");
     statusBadge.classList.remove("status-loading", "status-baseline", "status-cnn");
-    statusBadge.classList.add(isCNN ? "status-cnn" : "status-baseline");
-    if (status.detector_mode) {
-      detectorPill.textContent =
-        "Detector: " + (status.detector_mode === "yolov8" ? "YOLOv8" : "OpenCV Fallback");
+    statusBadge.classList.add(isCnn ? "status-cnn" : "status-baseline");
+    if (st.detector_mode) {
+      detectorPill.textContent = "Detector: " + (st.detector_mode === "yolov8" ? "YOLOv8" : "Smart OpenCV");
     }
   }
 
   async function loadStatus() {
     try {
-      const res = await fetch(API_BASE + "/api/status");
-      if (!res.ok) throw new Error("Status unavailable");
-      const data = await res.json();
-      applyStatusBadge(data);
-    } catch (_err) {
-      statusText.textContent = "Server Unavailable";
+      const r = await fetch(API_BASE + "/api/status");
+      if (!r.ok) throw new Error("err");
+      applyStatusBadge(await r.json());
+    } catch (_e) {
+      statusText.textContent = "Waking Server...";
       statusBadge.classList.remove("status-loading", "status-cnn");
       statusBadge.classList.add("status-baseline");
     }
   }
 
+  async function fetchPdfPreview(slot, file) {
+    const els = slotEls(slot);
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const res = await fetch(API_BASE + "/api/preview", { method: "POST", body: fd });
+      if (!res.ok) throw new Error("preview failed");
+      const data = await res.json();
+      const currentFile = slot === "reference" ? state.referenceFile : state.queryFile;
+      if (currentFile !== file) return; // User swapped/cleared while loading
+      if (data.preview_image) {
+        els.pdfPreview.classList.add("hidden");
+        els.preview.src = data.preview_image;
+        els.previewWrap.classList.remove("hidden");
+        els.cropBtn.classList.remove("hidden");
+      }
+    } catch (_e) {
+      els.pdfMeta.textContent = formatFileSize(file.size) + " · Page 1 rendered at 180 DPI on verify";
+    }
+  }
+
   function renderSlot(slot, file) {
     const isRef = slot === "reference";
-    const cardEl = isRef ? refCard : queryCard;
-    const readyEl = isRef ? refReadyPill : queryReadyPill;
-    const previewEl = isRef ? refPreview : queryPreview;
-    const pdfPreviewEl = isRef ? refPdfPreview : queryPdfPreview;
-    const pdfNameEl = isRef ? refPdfName : queryPdfName;
-    const pdfMetaEl = isRef ? refPdfMeta : queryPdfMeta;
-    const overlayEl = isRef ? refHoverOverlay : queryHoverOverlay;
-    const placeholderEl = isRef ? refPlaceholder : queryPlaceholder;
-    const fileNameEl = isRef ? refFileName : queryFileName;
-    const fileSizeEl = isRef ? refFileSize : queryFileSize;
-    const clearBtnEl = isRef ? refClearBtn : queryClearBtn;
+    const els = slotEls(slot);
 
     if (isRef && state.refPreviewUrl) {
       URL.revokeObjectURL(state.refPreviewUrl);
@@ -207,52 +235,62 @@
       state.queryPreviewUrl = null;
     }
 
+    if (isRef) state.refBbox = null;
+    else state.queryBbox = null;
+    state.cropMode[slot] = false;
+
     if (!file) {
       if (isRef) {
         state.referenceFile = null;
-        refInput.value = "";
+        els.input.value = "";
       } else {
         state.queryFile = null;
-        queryInput.value = "";
+        els.input.value = "";
       }
-      cardEl.classList.remove("card-ready");
-      readyEl.classList.add("hidden");
-      overlayEl.classList.add("hidden");
-      previewEl.removeAttribute("src");
-      previewEl.classList.add("hidden");
-      pdfPreviewEl.classList.add("hidden");
-      placeholderEl.classList.remove("hidden");
-      fileNameEl.textContent = "No file selected";
-      fileSizeEl.textContent = "";
-      clearBtnEl.classList.add("hidden");
+      els.card.classList.remove("card-ready");
+      els.ready.classList.add("hidden");
+      els.overlay.classList.add("hidden");
+      els.preview.removeAttribute("src");
+      els.previewWrap.classList.add("hidden");
+      els.pdfPreview.classList.add("hidden");
+      els.placeholder.classList.remove("hidden");
+      els.fileName.textContent = "No file selected";
+      els.fileSize.textContent = "";
+      els.cropBtn.classList.add("hidden");
+      els.clearBtn.classList.add("hidden");
+      applySelectBoxUI(slot);
       return;
     }
 
     if (isRef) state.referenceFile = file;
     else state.queryFile = file;
 
-    cardEl.classList.add("card-ready");
-    readyEl.classList.remove("hidden");
-    overlayEl.classList.remove("hidden");
-    placeholderEl.classList.add("hidden");
-    fileNameEl.textContent = file.name;
-    fileSizeEl.textContent = "(" + formatFileSize(file.size) + ")";
-    clearBtnEl.classList.remove("hidden");
+    els.card.classList.add("card-ready");
+    els.ready.classList.remove("hidden");
+    els.overlay.classList.remove("hidden");
+    els.placeholder.classList.add("hidden");
+    els.fileName.textContent = file.name;
+    els.fileSize.textContent = "(" + formatFileSize(file.size) + ")";
+    els.clearBtn.classList.remove("hidden");
 
     if (isPdfFile(file)) {
-      previewEl.removeAttribute("src");
-      previewEl.classList.add("hidden");
-      pdfNameEl.textContent = file.name;
-      pdfMetaEl.textContent = formatFileSize(file.size) + " · Page 1 rendered at 250 DPI";
-      pdfPreviewEl.classList.remove("hidden");
+      els.preview.removeAttribute("src");
+      els.previewWrap.classList.add("hidden");
+      els.pdfName.textContent = file.name;
+      els.pdfMeta.textContent = formatFileSize(file.size) + " · Loading page 1 preview...";
+      els.pdfPreview.classList.remove("hidden");
+      els.cropBtn.classList.add("hidden");
+      fetchPdfPreview(slot, file);
     } else {
-      const objectUrl = URL.createObjectURL(file);
-      if (isRef) state.refPreviewUrl = objectUrl;
-      else state.queryPreviewUrl = objectUrl;
-      pdfPreviewEl.classList.add("hidden");
-      previewEl.src = objectUrl;
-      previewEl.classList.remove("hidden");
+      const url = URL.createObjectURL(file);
+      if (isRef) state.refPreviewUrl = url;
+      else state.queryPreviewUrl = url;
+      els.pdfPreview.classList.add("hidden");
+      els.preview.src = url;
+      els.previewWrap.classList.remove("hidden");
+      els.cropBtn.classList.remove("hidden");
     }
+    applySelectBoxUI(slot);
   }
 
   function setFile(slot, file) {
@@ -263,9 +301,7 @@
     }
     clearError();
     renderSlot(slot, file);
-    if (resultsSection.classList.contains("hidden")) {
-      setStepper("upload");
-    }
+    if (resultsSection.classList.contains("hidden")) setStepper("upload");
     updateControls();
   }
 
@@ -275,10 +311,10 @@
   }
 
   function swapDocuments() {
-    const tmpRef = state.referenceFile;
-    const tmpQuery = state.queryFile;
-    renderSlot("reference", tmpQuery);
-    renderSlot("query", tmpRef);
+    const a = state.referenceFile;
+    const b = state.queryFile;
+    renderSlot("reference", b);
+    renderSlot("query", a);
     clearError();
     updateControls();
   }
@@ -293,58 +329,130 @@
     updateControls();
   }
 
-  function bindDropzone(dropzone, input, slot) {
-    dropzone.addEventListener("click", () => input.click());
-    dropzone.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
+  function toggleCropMode(slot) {
+    const bbox = slot === "reference" ? state.refBbox : state.queryBbox;
+    if (bbox && !state.cropMode[slot]) {
+      // Clicking "Reset Area" clears the selection
+      if (slot === "reference") state.refBbox = null;
+      else state.queryBbox = null;
+      applySelectBoxUI(slot);
+      return;
+    }
+    state.cropMode[slot] = !state.cropMode[slot];
+    applySelectBoxUI(slot);
+  }
+
+  function bindSlotInteractions(slot) {
+    const els = slotEls(slot);
+
+    els.dropzone.addEventListener("click", (e) => {
+      if (state.cropMode[slot]) return;
+      if (e.target.closest(".chip-btn")) return;
+      els.input.click();
+    });
+
+    els.dropzone.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && !state.cropMode[slot]) {
         e.preventDefault();
-        input.click();
+        els.input.click();
       }
     });
 
-    input.addEventListener("change", () => {
-      if (input.files && input.files[0]) setFile(slot, input.files[0]);
+    els.input.addEventListener("change", () => {
+      if (els.input.files && els.input.files[0]) setFile(slot, els.input.files[0]);
     });
 
-    ["dragenter", "dragover"].forEach((evt) => {
-      dropzone.addEventListener(evt, (e) => {
+    ["dragenter", "dragover"].forEach((ev) =>
+      els.dropzone.addEventListener(ev, (e) => {
         e.preventDefault();
         e.stopPropagation();
-        dropzone.classList.add("dragover");
-      });
-    });
+        if (!state.cropMode[slot]) els.dropzone.classList.add("dragover");
+      })
+    );
 
-    ["dragleave", "drop"].forEach((evt) => {
-      dropzone.addEventListener(evt, (e) => {
+    ["dragleave", "drop"].forEach((ev) =>
+      els.dropzone.addEventListener(ev, (e) => {
         e.preventDefault();
         e.stopPropagation();
-        dropzone.classList.remove("dragover");
-      });
+        els.dropzone.classList.remove("dragover");
+      })
+    );
+
+    els.dropzone.addEventListener("drop", (e) => {
+      if (state.cropMode[slot]) return;
+      const fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs[0]) setFile(slot, fs[0]);
     });
 
-    dropzone.addEventListener("drop", (e) => {
-      const files = e.dataTransfer && e.dataTransfer.files;
-      if (files && files[0]) setFile(slot, files[0]);
+    // Interactive drag-to-crop rectangle on previewWrap
+    els.dropzone.addEventListener("pointerdown", (e) => {
+      if (!state.cropMode[slot]) return;
+      if (els.previewWrap.classList.contains("hidden")) return;
+      const rect = els.preview.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const sx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const sy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      state.dragging = { slot, rect, sx, sy };
+      if (slot === "reference") state.refBbox = [sx, sy, sx, sy];
+      else state.queryBbox = [sx, sy, sx, sy];
+      applySelectBoxUI(slot);
+    });
+
+    els.cropBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleCropMode(slot);
+    });
+
+    els.clearBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearFile(slot);
     });
   }
 
-  function renderResults(data) {
-    applyStatusBadge(data);
+  window.addEventListener("pointermove", (e) => {
+    if (!state.dragging) return;
+    const { slot, rect, sx, sy } = state.dragging;
+    const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const box = [Math.min(sx, cx), Math.min(sy, cy), Math.max(sx, cx), Math.max(sy, cy)];
+    if (slot === "reference") state.refBbox = box;
+    else state.queryBbox = box;
+    applySelectBoxUI(slot);
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (!state.dragging) return;
+    const { slot } = state.dragging;
+    state.dragging = null;
+    const box = slot === "reference" ? state.refBbox : state.queryBbox;
+    if (!box || (box[2] - box[0]) < 0.02 || (box[3] - box[1]) < 0.02) {
+      if (slot === "reference") state.refBbox = null;
+      else state.queryBbox = null;
+    }
+    state.cropMode[slot] = false;
+    applySelectBoxUI(slot);
+  });
+
+  function renderResults(d) {
+    applyStatusBadge(d);
     setStepper("done");
 
-    const verdict = (data.verdict || "MANUAL REVIEW").toUpperCase();
-    const sim = Math.max(0, Math.min(100, Number(data.similarity_percent || 0)));
+    const v = (d.verdict || "MANUAL REVIEW").toUpperCase();
+    const sim = Math.max(0, Math.min(100, Number(d.similarity_percent || 0)));
 
     summaryCard.classList.remove("theme-matched", "theme-review", "theme-mismatched");
     verdictBadge.classList.remove("verdict-matched", "verdict-review", "verdict-mismatched");
     progressFill.classList.remove("fill-matched", "fill-review", "fill-mismatched");
 
-    if (verdict === "MATCHED") {
+    if (v === "MATCHED") {
       summaryCard.classList.add("theme-matched");
       verdictBadge.classList.add("verdict-matched");
       progressFill.classList.add("fill-matched");
       verdictNote.textContent = "High structural agreement between the reference and target signatures.";
-    } else if (verdict === "MISMATCHED") {
+    } else if (v === "MISMATCHED") {
       summaryCard.classList.add("theme-mismatched");
       verdictBadge.classList.add("verdict-mismatched");
       progressFill.classList.add("fill-mismatched");
@@ -356,34 +464,34 @@
       verdictNote.textContent = "Score falls within the review band. Recommend manual examiner verification.";
     }
 
-    verdictBadge.textContent = verdict;
+    verdictBadge.textContent = v;
     similarityValue.textContent = sim.toFixed(1);
     progressFill.style.width = sim + "%";
     progressTrack.setAttribute("aria-valuenow", sim.toFixed(1));
 
-    const ref = data.reference || {};
-    const query = data.query || {};
-
+    const ref = d.reference || {};
+    const qry = d.query || {};
     refCroppedImg.src = ref.cropped_image || "";
     refCleanedImg.src = ref.cleaned_image || "";
-    queryCroppedImg.src = query.cropped_image || "";
-    queryCleanedImg.src = query.cleaned_image || "";
+    queryCroppedImg.src = qry.cropped_image || "";
+    queryCleanedImg.src = qry.cleaned_image || "";
 
-    const refBox = Array.isArray(ref.bbox) ? `[${ref.bbox.join(", ")}]` : "--";
-    const refConf = typeof ref.confidence === "number" ? `conf ${ref.confidence.toFixed(2)}` : "";
-    refBboxMeta.textContent = `bbox ${refBox} ${refConf}`.trim();
+    refBboxMeta.textContent = (
+      "bbox " + (Array.isArray(ref.bbox) ? "[" + ref.bbox.join(", ") + "]" : "--") +
+      (typeof ref.confidence === "number" ? " conf " + ref.confidence.toFixed(2) : "")
+    ).trim();
+    queryBboxMeta.textContent = (
+      "bbox " + (Array.isArray(qry.bbox) ? "[" + qry.bbox.join(", ") + "]" : "--") +
+      (typeof qry.confidence === "number" ? " conf " + qry.confidence.toFixed(2) : "")
+    ).trim();
 
-    const queryBox = Array.isArray(query.bbox) ? `[${query.bbox.join(", ")}]` : "--";
-    const queryConf = typeof query.confidence === "number" ? `conf ${query.confidence.toFixed(2)}` : "";
-    queryBboxMeta.textContent = `bbox ${queryBox} ${queryConf}`.trim();
-
-    metricDetection.textContent = formatDetector(data.detector_mode);
-    metricEngine.textContent = formatEngine(data.verifier_mode);
-    metricDistance.textContent = Number(data.euclidean_distance || 0).toFixed(4);
+    metricDetection.textContent = formatDetector(d.detector_mode);
+    metricEngine.textContent = formatEngine(d.verifier_mode);
+    metricDistance.textContent = Number(d.euclidean_distance || 0).toFixed(4);
     metricThreshold.textContent =
-      data.threshold_display ||
-      (typeof data.threshold_used === "number" ? data.threshold_used.toFixed(4) : "--");
-    metricTime.textContent = Number(data.processing_time_ms || 0).toFixed(2) + " ms";
+      d.threshold_display ||
+      (typeof d.threshold_used === "number" ? d.threshold_used.toFixed(4) : "--");
+    metricTime.textContent = Number(d.processing_time_ms || 0).toFixed(2) + " ms";
 
     resultsSection.classList.remove("hidden");
     resetBtn.classList.remove("hidden");
@@ -399,18 +507,17 @@
     setStepper("processing");
     verifyBtn.disabled = true;
 
-    const formData = new FormData();
-    formData.append("reference_image", state.referenceFile);
-    formData.append("query_image", state.queryFile);
+    const fd = new FormData();
+    fd.append("reference_image", state.referenceFile);
+    fd.append("query_image", state.queryFile);
+    if (state.refBbox) fd.append("ref_bbox", JSON.stringify(state.refBbox));
+    if (state.queryBbox) fd.append("query_bbox", JSON.stringify(state.queryBbox));
 
     try {
-      const response = await fetch(API_BASE + "/api/verify", {
-        method: "POST",
-        body: formData,
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.detail || "Verification failed.");
-      renderResults(payload);
+      const r = await fetch(API_BASE + "/api/verify", { method: "POST", body: fd });
+      const p = await r.json();
+      if (!r.ok) throw new Error(p.detail || "Verification failed.");
+      renderResults(p);
     } catch (err) {
       setStepper("upload");
       showError(err.message || "Unable to complete signature verification.");
@@ -421,10 +528,10 @@
   }
 
   // Lightbox Zoom
-  function openLightbox(title, imgSrc) {
-    if (!imgSrc) return;
+  function openLightbox(title, src) {
+    if (!src) return;
     lightboxTitle.textContent = title;
-    lightboxImg.src = imgSrc;
+    lightboxImg.src = src;
     lightboxModal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
   }
@@ -439,30 +546,20 @@
     btn.addEventListener("click", () => {
       const card = btn.closest(".compare-card");
       const img = btn.querySelector("img");
-      const title = (card && card.getAttribute("data-zoom-title")) || "Specimen Inspection";
-      if (img && img.src) openLightbox(title, img.src);
+      if (img && img.src) {
+        openLightbox((card && card.getAttribute("data-zoom-title")) || "Specimen Inspection", img.src);
+      }
     });
   });
 
   lightboxClose.addEventListener("click", closeLightbox);
   lightboxBackdrop.addEventListener("click", closeLightbox);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !lightboxModal.classList.contains("hidden")) {
-      closeLightbox();
-    }
+    if (e.key === "Escape" && !lightboxModal.classList.contains("hidden")) closeLightbox();
   });
 
-  // Bindings
-  bindDropzone(refDropzone, refInput, "reference");
-  bindDropzone(queryDropzone, queryInput, "query");
-  refClearBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    clearFile("reference");
-  });
-  queryClearBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    clearFile("query");
-  });
+  bindSlotInteractions("reference");
+  bindSlotInteractions("query");
   swapBtn.addEventListener("click", swapDocuments);
   resetBtn.addEventListener("click", resetAll);
   verifyBtn.addEventListener("click", verifySignatures);

@@ -82,11 +82,14 @@
                 <p class="drop-primary">Drop reference document here or click to select</p>
                 <p class="drop-secondary">Supports PNG, JPG, WEBP, or PDF</p>
               </div>
-              <img id="refPreview" class="preview-img hidden" alt="ID Card or Reference Document preview" />
+              <div id="refPreviewWrap" class="preview-wrap hidden">
+                <img id="refPreview" class="preview-img" alt="ID Card or Reference Document preview" draggable="false" />
+                <div id="refSelectBox" class="select-box hidden" aria-hidden="true"></div>
+              </div>
               <div id="refPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">PDF DOCUMENT</span>
                 <p id="refPdfName" class="pdf-name"></p>
-                <p id="refPdfMeta" class="pdf-meta">Page 1 rendered at 250 DPI</p>
+                <p id="refPdfMeta" class="pdf-meta">Loading page 1 preview...</p>
               </div>
               <div id="refHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
                 <span>Click or drop to replace</span>
@@ -98,7 +101,10 @@
                 <span id="refFileName" class="file-label">No file selected</span>
                 <span id="refFileSize" class="file-size"></span>
               </div>
-              <button id="refClearBtn" class="text-btn hidden" type="button">Clear</button>
+              <div class="footer-actions">
+                <button id="refCropBtn" class="chip-btn hidden" type="button">Select Area</button>
+                <button id="refClearBtn" class="text-btn hidden" type="button">Clear</button>
+              </div>
             </div>
           </article>
 
@@ -124,11 +130,14 @@
                 <p class="drop-primary">Drop target document here or click to select</p>
                 <p class="drop-secondary">Supports PNG, JPG, WEBP, or PDF</p>
               </div>
-              <img id="queryPreview" class="preview-img hidden" alt="Application or Notebook Page preview" />
+              <div id="queryPreviewWrap" class="preview-wrap hidden">
+                <img id="queryPreview" class="preview-img" alt="Application or Notebook Page preview" draggable="false" />
+                <div id="querySelectBox" class="select-box hidden" aria-hidden="true"></div>
+              </div>
               <div id="queryPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">PDF DOCUMENT</span>
                 <p id="queryPdfName" class="pdf-name"></p>
-                <p id="queryPdfMeta" class="pdf-meta">Page 1 rendered at 250 DPI</p>
+                <p id="queryPdfMeta" class="pdf-meta">Loading page 1 preview...</p>
               </div>
               <div id="queryHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
                 <span>Click or drop to replace</span>
@@ -140,7 +149,10 @@
                 <span id="queryFileName" class="file-label">No file selected</span>
                 <span id="queryFileSize" class="file-size"></span>
               </div>
-              <button id="queryClearBtn" class="text-btn hidden" type="button">Clear</button>
+              <div class="footer-actions">
+                <button id="queryCropBtn" class="chip-btn hidden" type="button">Select Area</button>
+                <button id="queryClearBtn" class="text-btn hidden" type="button">Clear</button>
+              </div>
             </div>
           </article>
         </div>

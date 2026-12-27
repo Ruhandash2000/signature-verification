@@ -8,16 +8,17 @@ Supports both:
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .preprocess import decode_document_bytes
+from .preprocess import decode_document_bytes, encode_image_base64
 from .supabase_client import SupabaseLogger
 from .verify import SignatureVerifier
 
@@ -109,10 +110,50 @@ async def get_status() -> Dict[str, Any]:
     return status
 
 
+def _parse_bbox(raw: Optional[str]) -> Optional[List[float]]:
+    """Parse optional JSON normalized bbox '[x1, y1, x2, y2]'."""
+    if not raw:
+        return None
+    try:
+        vals = json.loads(raw)
+        if isinstance(vals, list) and len(vals) == 4:
+            parsed = [float(v) for v in vals]
+            if parsed[2] > parsed[0] and parsed[3] > parsed[1]:
+                return parsed
+    except Exception:
+        pass
+    return None
+
+
+@app.post("/api/preview")
+async def preview_document(file: UploadFile = File(...)) -> Dict[str, Any]:
+    """Render page 1 of a PDF (or resize an image) into a fast JPEG preview data URI."""
+    raw = await file.read()
+    img = _decode_upload(file, raw, "file")
+    h, w = img.shape[:2]
+    max_side = 900
+    if max(h, w) > max_side:
+        import cv2
+
+        scale = max_side / float(max(h, w))
+        img = cv2.resize(
+            img,
+            (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+    return {
+        "preview_image": encode_image_base64(img, ".jpg"),
+        "width": int(img.shape[1]),
+        "height": int(img.shape[0]),
+    }
+
+
 @app.post("/api/verify")
 async def verify_signatures(
     reference_image: UploadFile = File(...),
     query_image: UploadFile = File(...),
+    ref_bbox: Optional[str] = Form(default=None),
+    query_bbox: Optional[str] = Form(default=None),
 ) -> Dict[str, Any]:
     """Detect, clean, and compare signatures from two uploaded document files (image or PDF)."""
     ref_bytes = await reference_image.read()
@@ -121,8 +162,16 @@ async def verify_signatures(
     ref_img = _decode_upload(reference_image, ref_bytes, "reference_image")
     query_img = _decode_upload(query_image, query_bytes, "query_image")
 
+    parsed_ref_bbox = _parse_bbox(ref_bbox)
+    parsed_query_bbox = _parse_bbox(query_bbox)
+
     try:
-        result = verifier.verify(ref_img, query_img)
+        result = verifier.verify(
+            ref_img,
+            query_img,
+            ref_bbox=parsed_ref_bbox,
+            query_bbox=parsed_query_bbox,
+        )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Verification failed: {exc}") from exc
 

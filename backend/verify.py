@@ -317,17 +317,45 @@ class SignatureVerifier:
             },
         }
 
+    @staticmethod
+    def _crop_manual_bbox(
+        image: np.ndarray,
+        norm_bbox: list[float],
+    ) -> Dict[str, Any]:
+        """Crop directly from user-drawn normalized [x1, y1, x2, y2] coordinates in 0..1."""
+        h, w = image.shape[:2]
+        x1 = max(0, min(w - 1, int(round(norm_bbox[0] * w))))
+        y1 = max(0, min(h - 1, int(round(norm_bbox[1] * h))))
+        x2 = max(x1 + 1, min(w, int(round(norm_bbox[2] * w))))
+        y2 = max(y1 + 1, min(h, int(round(norm_bbox[3] * h))))
+        return {
+            "crop": image[y1:y2, x1:x2].copy(),
+            "bbox": [x1, y1, x2, y2],
+            "confidence": 1.0,
+            "detector_mode": "manual_crop",
+            "fallback_used": False,
+        }
+
     def verify(
         self,
         ref_image: np.ndarray,
         query_image: np.ndarray,
+        ref_bbox: Optional[list[float]] = None,
+        query_bbox: Optional[list[float]] = None,
     ) -> Dict[str, Any]:
-        """Run full detection, preprocessing, and verification on two images."""
+        """Run full detection (or manual crop), preprocessing, and verification."""
         start_time = time.perf_counter()
 
-        # 1. Detect & crop signatures
-        ref_det = self.detector.detect_and_crop(ref_image, doc_type="id_card")
-        query_det = self.detector.detect_and_crop(query_image, doc_type="notebook")
+        # 1. Manual crop (if user drew a box) or automatic signature detection
+        if ref_bbox and len(ref_bbox) == 4:
+            ref_det = self._crop_manual_bbox(ref_image, ref_bbox)
+        else:
+            ref_det = self.detector.detect_and_crop(ref_image, doc_type="id_card")
+
+        if query_bbox and len(query_bbox) == 4:
+            query_det = self._crop_manual_bbox(query_image, query_bbox)
+        else:
+            query_det = self.detector.detect_and_crop(query_image, doc_type="notebook")
 
         # 2. Preprocess both crops to clean 150x220 binary canvases
         ref_clean = preprocess_signature(ref_det["crop"], target_size=TARGET_SIZE)
@@ -347,6 +375,12 @@ class SignatureVerifier:
         verdict = _verdict_from_similarity(similarity_percent)
         elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
 
+        active_detector = (
+            "manual_crop"
+            if (ref_det["detector_mode"] == "manual_crop" or query_det["detector_mode"] == "manual_crop")
+            else ref_det["detector_mode"]
+        )
+
         return {
             "verdict": verdict,
             "similarity_percent": similarity_percent,
@@ -356,7 +390,7 @@ class SignatureVerifier:
             "processing_time_ms": elapsed_ms,
             "status_badge": self.status_badge,
             "verifier_mode": self.verifier_mode,
-            "detector_mode": self.detector.mode,
+            "detector_mode": active_detector,
             "reference": {
                 "bbox": ref_det["bbox"],
                 "confidence": ref_det["confidence"],
