@@ -343,33 +343,62 @@ class SignatureVerifier:
         ref_bbox: Optional[list[float]] = None,
         query_bbox: Optional[list[float]] = None,
     ) -> Dict[str, Any]:
-        """Run full detection (or manual crop), preprocessing, and verification."""
+        """Run multi-signature detection (or manual crop), preprocessing, and best-match verification."""
         start_time = time.perf_counter()
 
-        # 1. Manual crop (if user drew a box) or automatic signature detection
+        # 1. Detect ALL signature candidates on both documents (or use manual crop)
         if ref_bbox and len(ref_bbox) == 4:
-            ref_det = self._crop_manual_bbox(ref_image, ref_bbox)
+            ref_candidates = [self._crop_manual_bbox(ref_image, ref_bbox)]
         else:
-            ref_det = self.detector.detect_and_crop(ref_image, doc_type="id_card")
+            ref_candidates = self.detector.detect_all(ref_image, doc_type="id_card", max_candidates=5)
 
         if query_bbox and len(query_bbox) == 4:
-            query_det = self._crop_manual_bbox(query_image, query_bbox)
+            query_candidates = [self._crop_manual_bbox(query_image, query_bbox)]
         else:
-            query_det = self.detector.detect_and_crop(query_image, doc_type="notebook")
+            query_candidates = self.detector.detect_all(query_image, doc_type="notebook", max_candidates=5)
 
-        # 2. Preprocess both crops to clean 150x220 binary canvases
-        ref_clean = preprocess_signature(ref_det["crop"], target_size=TARGET_SIZE)
-        query_clean = preprocess_signature(query_det["crop"], target_size=TARGET_SIZE)
+        # 2. Preprocess every candidate once
+        ref_cleans = [preprocess_signature(c["crop"], target_size=TARGET_SIZE) for c in ref_candidates]
+        query_cleans = [preprocess_signature(c["crop"], target_size=TARGET_SIZE) for c in query_candidates]
 
-        # 3. Compare via ONNX Siamese CNN, PyTorch Siamese CNN, or MVP OpenCV baseline
-        if self.onnx_session is not None and self.verifier_mode == "siamese_cnn":
-            comparison = self._compare_onnx(ref_clean, query_clean)
-        elif self.model is not None and self.verifier_mode == "siamese_cnn":
-            comparison = self._compare_siamese(ref_clean, query_clean)
-        else:
-            comparison = self._compare_opencv_fallback(
-                ref_clean, query_clean, ref_det["crop"], query_det["crop"]
-            )
+        # 3. All-vs-All comparison to pick the BEST MATCH (handles NID holder vs authority signature)
+        best_pair: Optional[Dict[str, Any]] = None
+        all_scores: list[Dict[str, Any]] = []
+
+        for r_idx, ref_clean in enumerate(ref_cleans):
+            for q_idx, query_clean in enumerate(query_cleans):
+                if self.onnx_session is not None and self.verifier_mode == "siamese_cnn":
+                    comp = self._compare_onnx(ref_clean, query_clean)
+                elif self.model is not None and self.verifier_mode == "siamese_cnn":
+                    comp = self._compare_siamese(ref_clean, query_clean)
+                else:
+                    comp = self._compare_opencv_fallback(
+                        ref_clean, query_clean, ref_candidates[r_idx]["crop"], query_candidates[q_idx]["crop"]
+                    )
+                entry = {
+                    "ref_index": r_idx,
+                    "query_index": q_idx,
+                    "similarity_percent": comp["similarity_percent"],
+                    "euclidean_distance": comp["euclidean_distance"],
+                    "ref_bbox": ref_candidates[r_idx]["bbox"],
+                    "query_bbox": query_candidates[q_idx]["bbox"],
+                }
+                all_scores.append(entry)
+                if best_pair is None or comp["similarity_percent"] > best_pair["comparison"]["similarity_percent"]:
+                    best_pair = {
+                        "r_idx": r_idx,
+                        "q_idx": q_idx,
+                        "comparison": comp,
+                    }
+
+        assert best_pair is not None
+        ref_idx = best_pair["r_idx"]
+        query_idx = best_pair["q_idx"]
+        ref_det = ref_candidates[ref_idx]
+        query_det = query_candidates[query_idx]
+        ref_clean = ref_cleans[ref_idx]
+        query_clean = query_cleans[query_idx]
+        comparison = best_pair["comparison"]
 
         similarity_percent = comparison["similarity_percent"]
         verdict = _verdict_from_similarity(similarity_percent)
@@ -404,6 +433,13 @@ class SignatureVerifier:
                 "fallback_used": query_det["fallback_used"],
                 "cropped_image": encode_image_base64(query_det["crop"], ".png"),
                 "cleaned_image": encode_image_base64(to_display_image(query_clean), ".png"),
+            },
+            "multi_signature_info": {
+                "ref_detected": len(ref_candidates),
+                "query_detected": len(query_candidates),
+                "selected_ref_index": ref_idx,
+                "selected_query_index": query_idx,
+                "all_scores": all_scores,
             },
             "metrics": comparison["metrics"],
         }

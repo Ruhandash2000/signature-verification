@@ -15,8 +15,9 @@ data/real_signatures/
 data/train/
 data/val/
 
-# Large training resume checkpoint (keep siamese_sig.pth & .onnx for deployment!)
+# Large training resume checkpoint & raw PT detector (keep .onnx for deployment!)
 backend/weights/siamese_resume.pt
+backend/weights/yolo_sig.pt
 
 # Logs & OS files
 *.log

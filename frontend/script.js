@@ -125,6 +125,7 @@
 
   function formatDetector(mode) {
     if (mode === "manual_crop") return "Manual Signature Crop";
+    if (mode === "yolo_onnx") return "YOLO11 ONNX (Grid + Zoom)";
     if (mode === "opencv_id_zone") return "ID Card Zone Detector (OpenCV)";
     if (mode === "yolov8") return "YOLOv8 Custom Detector";
     return "OpenCV Contour Fallback";
@@ -185,7 +186,13 @@
     statusBadge.classList.remove("status-loading", "status-baseline", "status-cnn");
     statusBadge.classList.add(isCnn ? "status-cnn" : "status-baseline");
     if (st.detector_mode) {
-      detectorPill.textContent = "Detector: " + (st.detector_mode === "yolov8" ? "YOLOv8" : "Smart OpenCV");
+      const dLabel =
+        st.detector_mode === "yolo_onnx"
+          ? "YOLO11 Grid+Zoom"
+          : st.detector_mode === "yolov8"
+          ? "YOLOv8"
+          : "Smart OpenCV";
+      detectorPill.textContent = "Detector: " + dLabel;
     }
   }
 
@@ -462,6 +469,12 @@
       verdictBadge.classList.add("verdict-review");
       progressFill.classList.add("fill-review");
       verdictNote.textContent = "Score falls within the review band. Recommend manual examiner verification.";
+    }
+
+    const multi = d.multi_signature_info;
+    if (multi && (multi.ref_detected > 1 || multi.query_detected > 1)) {
+      verdictNote.textContent +=
+        ` (Auto-selected best match from ${multi.ref_detected} reference & ${multi.query_detected} target signature(s).)`;
     }
 
     verdictBadge.textContent = v;
