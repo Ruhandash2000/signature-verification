@@ -1,0 +1,11 @@
+{
+  "embedding_dim": 128,
+  "best_threshold": 0.64,
+  "margin": 1.0,
+  "val_accuracy": 0.975,
+  "input_size": [
+    150,
+    220
+  ],
+  "source_checkpoint": "siamese_sig.pth"
+}

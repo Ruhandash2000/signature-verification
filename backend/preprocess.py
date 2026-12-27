@@ -1,0 +1,274 @@
+"""OpenCV preprocessing pipeline for signature verification.
+
+Normalizes raw cropped signature images into clean, deskewed, fixed-size
+binary canvases (150x220: height=150, width=220) with background lines,
+shadows, watermarks, and isolated speckle noise removed.
+"""
+
+from __future__ import annotations
+
+import base64
+from typing import Tuple
+
+import cv2
+import numpy as np
+
+# NumPy shape convention: (height, width)
+TARGET_HEIGHT: int = 150
+TARGET_WIDTH: int = 220
+TARGET_SIZE: Tuple[int, int] = (TARGET_HEIGHT, TARGET_WIDTH)
+
+
+def to_grayscale(image: np.ndarray) -> np.ndarray:
+    """Convert a 2D, BGR, or BGRA image to single-channel uint8 grayscale."""
+    if image is None or image.size == 0:
+        raise ValueError("Input image is empty.")
+    if image.ndim == 2:
+        gray = image
+    elif image.ndim == 3 and image.shape[2] == 4:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGRA2GRAY)
+    elif image.ndim == 3 and image.shape[2] == 3:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    else:
+        raise ValueError(f"Unsupported image shape: {image.shape}")
+
+    if gray.dtype != np.uint8:
+        gray = np.clip(gray, 0, 255).astype(np.uint8)
+    return gray
+
+
+def normalize_illumination(gray: np.ndarray) -> np.ndarray:
+    """Remove uneven shadows, lighting gradients, and faint watermarks.
+
+    Estimates the smooth background via a large Gaussian blur and divides
+    the grayscale image by that background map.
+    """
+    bg = cv2.GaussianBlur(gray, (31, 31), 0)
+    bg = np.where(bg < 1, 1, bg).astype(np.uint8)
+    normalized = cv2.divide(gray, bg, scale=255)
+    return normalized
+
+
+def remove_ruled_lines(binary: np.ndarray) -> np.ndarray:
+    """Remove long horizontal and vertical notebook/form lines and tiny noise.
+
+    Expects white foreground ink (255) on a black background (0).
+    """
+    h, w = binary.shape[:2]
+    cleaned = binary.copy()
+
+    # Detect and subtract long horizontal lines
+    horiz_len = max(40, w // 3)
+    horiz_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (horiz_len, 1))
+    horiz_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, horiz_kernel)
+    cleaned = cv2.subtract(cleaned, horiz_lines)
+
+    # Detect and subtract long vertical lines
+    vert_len = max(40, h // 3)
+    vert_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, vert_len))
+    vert_lines = cv2.morphologyEx(cleaned, cv2.MORPH_OPEN, vert_kernel)
+    cleaned = cv2.subtract(cleaned, vert_lines)
+
+    # Bridge tiny 1-2 px gaps introduced where strokes crossed removed lines
+    close_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+    cleaned = cv2.morphologyEx(cleaned, cv2.MORPH_CLOSE, close_kernel)
+
+    # Remove small isolated speckles using connected components
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
+    filtered = np.zeros_like(cleaned)
+    for label_idx in range(1, num_labels):
+        area = stats[label_idx, cv2.CC_STAT_AREA]
+        if area >= 12:
+            filtered[labels == label_idx] = 255
+
+    return filtered
+
+
+def deskew_binary(binary: np.ndarray, max_angle: float = 25.0) -> np.ndarray:
+    """Deskew a binary signature image (white ink on black) using minAreaRect."""
+    coords = cv2.findNonZero(binary)
+    if coords is None or len(coords) < 20:
+        return binary
+
+    rect = cv2.minAreaRect(coords)
+    angle = rect[-1]
+
+    # OpenCV minAreaRect angle normalization into [-45, 45]
+    if angle < -45.0:
+        angle = 90.0 + angle
+    elif angle > 45.0:
+        angle = angle - 90.0
+
+    # Skip near-zero or extreme angles to avoid rotating upright signatures sideways
+    if abs(angle) < 0.5 or abs(angle) > max_angle:
+        return binary
+
+    h, w = binary.shape[:2]
+    center = (w / 2.0, h / 2.0)
+    rot_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+    rotated = cv2.warpAffine(
+        binary,
+        rot_matrix,
+        (w, h),
+        flags=cv2.INTER_NEAREST,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=0,
+    )
+    return rotated
+
+
+def crop_and_resize(
+    binary: np.ndarray,
+    target_size: Tuple[int, int] = TARGET_SIZE,
+    padding: int = 8,
+) -> np.ndarray:
+    """Tightly crop ink, preserve aspect ratio, and center on a (H, W) canvas."""
+    target_h, target_w = target_size
+    canvas = np.zeros((target_h, target_w), dtype=np.uint8)
+
+    coords = cv2.findNonZero(binary)
+    if coords is None:
+        return canvas
+
+    x, y, w, h = cv2.boundingRect(coords)
+    if w == 0 or h == 0:
+        return canvas
+
+    roi = binary[y : y + h, x : x + w]
+
+    avail_w = max(1, target_w - 2 * padding)
+    avail_h = max(1, target_h - 2 * padding)
+    scale = min(avail_w / float(w), avail_h / float(h))
+
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+
+    interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
+    # OpenCV cv2.resize expects (width, height)
+    resized = cv2.resize(roi, (new_w, new_h), interpolation=interp)
+    _, resized = cv2.threshold(resized, 100, 255, cv2.THRESH_BINARY)
+
+    offset_x = (target_w - new_w) // 2
+    offset_y = (target_h - new_h) // 2
+    canvas[offset_y : offset_y + new_h, offset_x : offset_x + new_w] = resized
+    return canvas
+
+
+def preprocess_signature(
+    image: np.ndarray,
+    target_size: Tuple[int, int] = TARGET_SIZE,
+) -> np.ndarray:
+    """Run full OpenCV preprocessing pipeline on a signature crop.
+
+    Returns a uint8 binary image of shape `target_size` (default 150x220)
+    with white ink (255) on black background (0).
+    """
+    gray = to_grayscale(image)
+    normalized = normalize_illumination(gray)
+    denoised = cv2.GaussianBlur(normalized, (3, 3), 0)
+
+    # Adaptive thresholding isolates ink even under uneven paper lighting
+    binary = cv2.adaptiveThreshold(
+        denoised,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        blockSize=21,
+        C=12,
+    )
+
+    cleaned = remove_ruled_lines(binary)
+    # If line removal erased almost everything (rare thin faint signature), keep original binary
+    if cv2.countNonZero(cleaned) < 25 and cv2.countNonZero(binary) >= 25:
+        cleaned = binary
+
+    deskewed = deskew_binary(cleaned)
+    final_canvas = crop_and_resize(deskewed, target_size=target_size, padding=8)
+    return final_canvas
+
+
+def preprocess_for_model(
+    image: np.ndarray,
+    target_size: Tuple[int, int] = TARGET_SIZE,
+) -> np.ndarray:
+    """Preprocess an image into a float32 tensor array of shape (1, H, W) in [0, 1]."""
+    cleaned = preprocess_signature(image, target_size=target_size)
+    return (cleaned.astype(np.float32) / 255.0)[np.newaxis, :, :]
+
+
+def to_display_image(cleaned_binary: np.ndarray) -> np.ndarray:
+    """Invert white-ink-on-black binary image to black-ink-on-white for UI display."""
+    return cv2.bitwise_not(cleaned_binary)
+
+
+def encode_image_base64(image: np.ndarray, ext: str = ".png") -> str:
+    """Encode an OpenCV image array as a base64 data URI."""
+    success, buffer = cv2.imencode(ext, image)
+    if not success:
+        raise RuntimeError("Failed to encode image to base64.")
+    mime = "image/png" if ext.lower() == ".png" else "image/jpeg"
+    b64 = base64.b64encode(buffer.tobytes()).decode("utf-8")
+    return f"data:{mime};base64,{b64}"
+
+
+def is_pdf_bytes(
+    data: bytes,
+    filename: str | None = None,
+    content_type: str | None = None,
+) -> bool:
+    """Return True if an uploaded payload is a PDF by extension, MIME type, or header."""
+    if filename and filename.lower().endswith(".pdf"):
+        return True
+    if content_type and "pdf" in content_type.lower():
+        return True
+    return data[:5] == b"%PDF-"
+
+
+def render_pdf_first_page(data: bytes, dpi: int = 250) -> np.ndarray:
+    """Render the first page of a PDF byte stream to an OpenCV BGR image at `dpi`."""
+    try:
+        import pymupdf as fitz
+    except ImportError:
+        try:
+            import fitz  # fallback for older PyMuPDF releases
+        except ImportError as exc:
+            raise RuntimeError(
+                "PDF upload requires PyMuPDF. Install it with: pip install pymupdf"
+            ) from exc
+
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise ValueError(f"Could not open PDF document: {exc}") from exc
+
+    try:
+        if len(doc) == 0:
+            raise ValueError("Uploaded PDF contains no pages.")
+        page = doc.load_page(0)
+        pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+        rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+            pixmap.height, pixmap.width, 3
+        )
+        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    finally:
+        doc.close()
+
+
+def decode_document_bytes(
+    data: bytes,
+    filename: str | None = None,
+    content_type: str | None = None,
+    pdf_dpi: int = 250,
+) -> np.ndarray:
+    """Decode uploaded image or PDF bytes into an OpenCV BGR image array."""
+    if not data:
+        raise ValueError("Uploaded file is empty.")
+
+    if is_pdf_bytes(data, filename=filename, content_type=content_type):
+        return render_pdf_first_page(data, dpi=pdf_dpi)
+
+    arr = np.frombuffer(data, dtype=np.uint8)
+    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if image is None or image.size == 0:
+        raise ValueError("Could not decode file as a valid image (PNG/JPG/WEBP) or PDF.")
+    return image

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signature Verification Workbench</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Subtle ambient sheen layers so frosted-glass cards show refined glossy depth -->
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Sticky Frosted-Glass Header Bar -->
+    <header class="header-bar">
+      <div class="header-inner">
+        <div class="brand-group">
+          <div class="brand-crest" aria-hidden="true">SV</div>
+          <div class="header-title-group">
+            <h1 class="app-title">Signature Verification Workbench</h1>
+            <p class="app-subtitle">Local Document Authentication &amp; Signature Comparison</p>
+          </div>
+        </div>
+
+        <div class="header-status-cluster">
+          <div class="status-pill-row">
+            <span class="status-caption">Active Engine</span>
+            <span id="statusBadge" class="status-badge status-loading">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="statusText">Checking engine...</span>
+            </span>
+          </div>
+          <div class="meta-pills">
+            <span id="detectorPill" class="meta-pill">Detector: --</span>
+            <span class="meta-pill meta-pill-local">Offline Local</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Dynamic 3-Step Workflow Stepper -->
+      <nav class="stepper" aria-label="Verification workflow progress">
+        <div class="step-item step-active" id="step1">
+          <span class="step-num">01</span>
+          <span class="step-label">Upload Documents</span>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+        <div class="step-item" id="step2">
+          <span class="step-num">02</span>
+          <span class="step-label">Detect &amp; Normalize</span>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+        <div class="step-item" id="step3">
+          <span class="step-num">03</span>
+          <span class="step-label">Siamese Comparison</span>
+        </div>
+      </nav>
+
+      <!-- Input Section: Two Side-by-Side Glossy Upload Cards -->
+      <section class="input-section" aria-label="Document Upload">
+        <div class="upload-grid">
+          <!-- Panel 1: Reference Document -->
+          <article class="upload-card glass-surface" id="refCard">
+            <div class="card-header">
+              <div class="card-header-left">
+                <span class="panel-tag">01 &middot; Reference Document</span>
+                <h2 class="card-title">ID Card / Reference Document</h2>
+              </div>
+              <span id="refReadyPill" class="ready-pill hidden">Ready</span>
+            </div>
+
+            <div id="refDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload ID Card or Reference Document">
+              <input id="refInput" type="file" accept="image/*,.pdf" hidden />
+              <div id="refPlaceholder" class="dropzone-placeholder">
+                <div class="drop-icon-wrap" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <p class="drop-primary">Drop reference document here or click to select</p>
+                <p class="drop-secondary">Supports PNG, JPG, WEBP, or PDF</p>
+              </div>
+              <img id="refPreview" class="preview-img hidden" alt="ID Card or Reference Document preview" />
+              <div id="refPdfPreview" class="pdf-preview hidden">
+                <span class="pdf-badge">PDF DOCUMENT</span>
+                <p id="refPdfName" class="pdf-name"></p>
+                <p id="refPdfMeta" class="pdf-meta">Page 1 rendered at 250 DPI</p>
+              </div>
+              <div id="refHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
+                <span>Click or drop to replace</span>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <div class="file-info">
+                <span id="refFileName" class="file-label">No file selected</span>
+                <span id="refFileSize" class="file-size"></span>
+              </div>
+              <button id="refClearBtn" class="text-btn hidden" type="button">Clear</button>
+            </div>
+          </article>
+
+          <!-- Panel 2: Target Document -->
+          <article class="upload-card glass-surface" id="queryCard">
+            <div class="card-header">
+              <div class="card-header-left">
+                <span class="panel-tag">02 &middot; Target Document</span>
+                <h2 class="card-title">Application / Notebook Page</h2>
+              </div>
+              <span id="queryReadyPill" class="ready-pill hidden">Ready</span>
+            </div>
+
+            <div id="queryDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload Application or Notebook Page">
+              <input id="queryInput" type="file" accept="image/*,.pdf" hidden />
+              <div id="queryPlaceholder" class="dropzone-placeholder">
+                <div class="drop-icon-wrap" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <p class="drop-primary">Drop target document here or click to select</p>
+                <p class="drop-secondary">Supports PNG, JPG, WEBP, or PDF</p>
+              </div>
+              <img id="queryPreview" class="preview-img hidden" alt="Application or Notebook Page preview" />
+              <div id="queryPdfPreview" class="pdf-preview hidden">
+                <span class="pdf-badge">PDF DOCUMENT</span>
+                <p id="queryPdfName" class="pdf-name"></p>
+                <p id="queryPdfMeta" class="pdf-meta">Page 1 rendered at 250 DPI</p>
+              </div>
+              <div id="queryHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
+                <span>Click or drop to replace</span>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <div class="file-info">
+                <span id="queryFileName" class="file-label">No file selected</span>
+                <span id="queryFileSize" class="file-size"></span>
+              </div>
+              <button id="queryClearBtn" class="text-btn hidden" type="button">Clear</button>
+            </div>
+          </article>
+        </div>
+
+        <!-- Action Bar -->
+        <div class="action-area">
+          <div class="action-bar">
+            <button id="swapBtn" class="btn-ghost hidden" type="button" title="Swap reference and target documents">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              Swap
+            </button>
+
+            <button id="verifyBtn" class="btn-primary" type="button" disabled>
+              Detect &amp; Verify Signatures
+            </button>
+
+            <button id="resetBtn" class="btn-secondary hidden" type="button">
+              Reset All
+            </button>
+          </div>
+          <p id="actionHint" class="action-hint">Select both documents to begin verification</p>
+        </div>
+
+        <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+      </section>
+
+      <!-- Processing State -->
+      <section id="loadingSection" class="loading-panel glass-surface hidden" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="loading-text">
+          <p class="loading-title">Analyzing Signature Specimens</p>
+          <p class="loading-sub">Detecting signature regions, removing background noise, and computing Siamese embeddings...</p>
+        </div>
+      </section>
+
+      <!-- Verification Results Panel -->
+      <section id="resultsSection" class="results-panel hidden" aria-live="polite">
+        <!-- Score & Verdict Summary Card -->
+        <div class="summary-card glass-surface" id="summaryCard">
+          <div class="verdict-column">
+            <span class="section-eyebrow">Verification Determination</span>
+            <div class="verdict-row">
+              <span id="verdictBadge" class="verdict-badge">--</span>
+            </div>
+            <p id="verdictNote" class="verdict-note">--</p>
+            <div class="report-actions no-print">
+              <button id="printBtn" class="btn-outline-sm" type="button">Print Report</button>
+            </div>
+          </div>
+
+          <div class="score-column">
+            <div class="score-header">
+              <span class="section-eyebrow">Calibrated Similarity Score</span>
+              <span class="score-readout"><span id="similarityValue">0.0</span><span class="score-pct">%</span></span>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+                <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+                <span class="threshold-tick tick-50" aria-hidden="true"></span>
+                <span class="threshold-tick tick-75" aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="progress-scale">
+              <span>0%</span>
+              <span class="scale-50">50% Review</span>
+              <span class="scale-75">75% Match</span>
+              <span>100%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Signature Comparison Cards -->
+        <div class="comparison-block glass-surface">
+          <div class="block-header">
+            <div>
+              <h3 class="block-title">Extracted &amp; Normalized Signature Comparison</h3>
+              <span class="block-subtitle">Raw detector crops paired with 150&times;220 OpenCV binary inputs &mdash; click any specimen to inspect closely</span>
+            </div>
+          </div>
+
+          <div class="comparison-grid">
+            <figure class="compare-card" data-zoom-title="ID Card — Original Cropped Signature">
+              <figcaption class="compare-head">
+                <span class="compare-label">ID Card &mdash; Original Cropped Signature</span>
+                <span id="refBboxMeta" class="compare-meta">bbox --</span>
+              </figcaption>
+              <button class="compare-stage zoom-trigger" type="button" aria-label="Zoom ID Card original cropped signature">
+                <img id="refCroppedImg" alt="Original cropped signature from ID Card" />
+                <span class="zoom-hint" aria-hidden="true">Zoom</span>
+              </button>
+            </figure>
+
+            <figure class="compare-card" data-zoom-title="Application — Original Cropped Signature">
+              <figcaption class="compare-head">
+                <span class="compare-label">Application &mdash; Original Cropped Signature</span>
+                <span id="queryBboxMeta" class="compare-meta">bbox --</span>
+              </figcaption>
+              <button class="compare-stage zoom-trigger" type="button" aria-label="Zoom Application original cropped signature">
+                <img id="queryCroppedImg" alt="Original cropped signature from Application" />
+                <span class="zoom-hint" aria-hidden="true">Zoom</span>
+              </button>
+            </figure>
+
+            <figure class="compare-card" data-zoom-title="ID Card — Preprocessed Binary View (150×220)">
+              <figcaption class="compare-head">
+                <span class="compare-label">ID Card &mdash; Preprocessed Binary View</span>
+                <span class="compare-meta">150&times;220 cleaned</span>
+              </figcaption>
+              <button class="compare-stage stage-binary zoom-trigger" type="button" aria-label="Zoom ID Card preprocessed binary signature">
+                <img id="refCleanedImg" alt="Preprocessed binary signature from ID Card" />
+                <span class="zoom-hint" aria-hidden="true">Zoom</span>
+              </button>
+            </figure>
+
+            <figure class="compare-card" data-zoom-title="Application — Preprocessed Binary View (150×220)">
+              <figcaption class="compare-head">
+                <span class="compare-label">Application &mdash; Preprocessed Binary View</span>
+                <span class="compare-meta">150&times;220 cleaned</span>
+              </figcaption>
+              <button class="compare-stage stage-binary zoom-trigger" type="button" aria-label="Zoom Application preprocessed binary signature">
+                <img id="queryCleanedImg" alt="Preprocessed binary signature from Application" />
+                <span class="zoom-hint" aria-hidden="true">Zoom</span>
+              </button>
+            </figure>
+          </div>
+        </div>
+
+        <!-- Compact Technical Metrics Table -->
+        <div class="metrics-block glass-surface">
+          <div class="block-header">
+            <h3 class="block-title">Technical Metrics</h3>
+            <span class="block-subtitle">Inference telemetry recorded locally</span>
+          </div>
+          <table class="metrics-table">
+            <tbody>
+              <tr>
+                <th scope="row">Detection Method</th>
+                <td id="metricDetection">--</td>
+              </tr>
+              <tr>
+                <th scope="row">Model Engine</th>
+                <td id="metricEngine">--</td>
+              </tr>
+              <tr>
+                <th scope="row">Euclidean Distance</th>
+                <td id="metricDistance" class="mono">--</td>
+              </tr>
+              <tr>
+                <th scope="row">Threshold Used</th>
+                <td id="metricThreshold" class="mono">--</td>
+              </tr>
+              <tr>
+                <th scope="row">Processing Time (ms)</th>
+                <td id="metricTime" class="mono">--</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      <div class="footer-inner">
+        <span>Offline Self-Hosted Verification System &middot; All inference runs locally</span>
+        <span>Decision Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Forensic Zoom Lightbox Modal -->
+  <div id="lightboxModal" class="lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <div class="lightbox-dialog glass-surface">
+      <div class="lightbox-head">
+        <h3 id="lightboxTitle" class="lightbox-title">Specimen Inspection</h3>
+        <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close inspection dialog">&times;</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" alt="Zoomed signature specimen" />
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./script.js"></script>
+</body>
+</html>

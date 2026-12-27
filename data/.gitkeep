@@ -1,0 +1,7 @@
+# Place signature datasets here (e.g. BHSig260, CEDAR, or custom folders).
+# Example custom layout:
+#   data/train/person_01/real_1.png
+#   data/train/person_01/forged_1.png
+# Or nested layout:
+#   data/train/person_01/genuine/sig_1.png
+#   data/train/person_01/forged/sig_1.png

@@ -1,0 +1,24 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Environment secrets (never commit real keys)
+.env
+.env.local
+
+# Large raw & training datasets (keep folder placeholders via .gitkeep)
+data/raw/
+data/real_signatures/
+data/train/
+data/val/
+
+# Large training resume checkpoint (keep siamese_sig.pth & .onnx for deployment!)
+backend/weights/siamese_resume.pt
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
