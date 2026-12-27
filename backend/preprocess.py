@@ -73,13 +73,11 @@ def remove_ruled_lines(binary: np.ndarray) -> np.ndarray:
     close_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
     cleaned = cv2.morphologyEx(cleaned, cv2.MORPH_CLOSE, close_kernel)
 
-    # Remove small isolated speckles using connected components
+    # Remove small isolated speckles using vectorized NumPy lookup
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
-    filtered = np.zeros_like(cleaned)
-    for label_idx in range(1, num_labels):
-        area = stats[label_idx, cv2.CC_STAT_AREA]
-        if area >= 12:
-            filtered[labels == label_idx] = 255
+    keep = stats[:, cv2.CC_STAT_AREA] >= 12
+    keep[0] = False  # background label is always 0
+    filtered = np.where(keep[labels], 255, 0).astype(np.uint8)
 
     return filtered
 
@@ -224,7 +222,19 @@ def is_pdf_bytes(
     return data[:5] == b"%PDF-"
 
 
-def render_pdf_first_page(data: bytes, dpi: int = 250) -> np.ndarray:
+def _downscale_max_dim(image: np.ndarray, max_dim: int) -> np.ndarray:
+    """Proportionally downscale an image so its largest side is at most `max_dim`."""
+    h, w = image.shape[:2]
+    largest = max(h, w)
+    if largest <= max_dim:
+        return image
+    scale = max_dim / float(largest)
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
+def render_pdf_first_page(data: bytes, dpi: int = 180, max_dim: int = 1600) -> np.ndarray:
     """Render the first page of a PDF byte stream to an OpenCV BGR image at `dpi`."""
     try:
         import pymupdf as fitz
@@ -249,7 +259,8 @@ def render_pdf_first_page(data: bytes, dpi: int = 250) -> np.ndarray:
         rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
             pixmap.height, pixmap.width, 3
         )
-        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        return _downscale_max_dim(bgr, max_dim=max_dim)
     finally:
         doc.close()
 
@@ -258,17 +269,18 @@ def decode_document_bytes(
     data: bytes,
     filename: str | None = None,
     content_type: str | None = None,
-    pdf_dpi: int = 250,
+    pdf_dpi: int = 180,
+    max_dim: int = 1800,
 ) -> np.ndarray:
     """Decode uploaded image or PDF bytes into an OpenCV BGR image array."""
     if not data:
         raise ValueError("Uploaded file is empty.")
 
     if is_pdf_bytes(data, filename=filename, content_type=content_type):
-        return render_pdf_first_page(data, dpi=pdf_dpi)
+        return render_pdf_first_page(data, dpi=pdf_dpi, max_dim=min(max_dim, 1600))
 
     arr = np.frombuffer(data, dtype=np.uint8)
     image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if image is None or image.size == 0:
         raise ValueError("Could not decode file as a valid image (PNG/JPG/WEBP) or PDF.")
-    return image
+    return _downscale_max_dim(image, max_dim=max_dim)

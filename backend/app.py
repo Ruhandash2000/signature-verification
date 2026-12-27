@@ -58,7 +58,7 @@ def _decode_upload(upload: UploadFile, data: bytes, field_name: str):
             data,
             filename=upload.filename,
             content_type=upload.content_type,
-            pdf_dpi=250,
+            pdf_dpi=180,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"{field_name}: {exc}") from exc

@@ -114,11 +114,24 @@ class SignatureDetector:
         image: np.ndarray,
         doc_type: str = "generic",
     ) -> Dict[str, Any]:
-        """Heuristic contour-based signature detector for immediate MVP testing."""
-        h, w = image.shape[:2]
+        """Fast contour-based signature detector running on a downscaled working copy."""
+        orig_h, orig_w = image.shape[:2]
+        max_det_dim = 1000
+        largest = max(orig_h, orig_w)
+        if largest > max_det_dim:
+            det_scale = max_det_dim / float(largest)
+            det_w = max(1, int(round(orig_w * det_scale)))
+            det_h = max(1, int(round(orig_h * det_scale)))
+            work_img = cv2.resize(image, (det_w, det_h), interpolation=cv2.INTER_AREA)
+        else:
+            det_scale = 1.0
+            det_w, det_h = orig_w, orig_h
+            work_img = image
+
+        h, w = det_h, det_w
         img_area = float(h * w)
 
-        gray = to_grayscale(image)
+        gray = to_grayscale(work_img)
         normalized = normalize_illumination(gray)
         blurred = cv2.GaussianBlur(normalized, (5, 5), 0)
 
@@ -183,14 +196,21 @@ class SignatureDetector:
             # Assume the user uploaded an already-cropped signature image
             return {
                 "crop": image.copy(),
-                "bbox": [0, 0, w, h],
+                "bbox": [0, 0, orig_w, orig_h],
                 "confidence": 0.50,
                 "detector_mode": "opencv_fallback",
                 "fallback_used": True,
             }
 
+        inv_scale = 1.0 / det_scale
         x1, y1, x2, y2 = self._pad_box(
-            best_box[0], best_box[1], best_box[2], best_box[3], w, h, pad_ratio=0.08
+            best_box[0] * inv_scale,
+            best_box[1] * inv_scale,
+            best_box[2] * inv_scale,
+            best_box[3] * inv_scale,
+            orig_w,
+            orig_h,
+            pad_ratio=0.08,
         )
         crop = image[y1:y2, x1:x2].copy()
         confidence = float(np.clip(0.35 + best_score * 0.55, 0.35, 0.90))
