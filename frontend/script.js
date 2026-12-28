@@ -14,6 +14,7 @@
     refBbox: null,
     queryBbox: null,
     cropMode: { reference: false, query: false },
+    ambiguous: { reference: false, query: false },
     dragging: null,
   };
 
@@ -72,6 +73,7 @@
       previewWrap: $(p + "PreviewWrap"),
       preview: $(p + "Preview"),
       selectBox: $(p + "SelectBox"),
+      candidateLayer: $(p + "CandidateLayer"),
       pdfPreview: $(p + "PdfPreview"),
       pdfName: $(p + "PdfName"),
       pdfMeta: $(p + "PdfMeta"),
@@ -245,6 +247,7 @@
     if (isRef) state.refBbox = null;
     else state.queryBbox = null;
     state.cropMode[slot] = false;
+    clearCandidateBoxes(slot);
 
     if (!file) {
       if (isRef) {
@@ -336,6 +339,58 @@
     updateControls();
   }
 
+  function clearCandidateBoxes(slot) {
+    const els = slotEls(slot);
+    if (els.candidateLayer) {
+      els.candidateLayer.innerHTML = "";
+      els.candidateLayer.classList.add("hidden");
+    }
+    els.dropzone.classList.remove("has-candidates");
+    state.ambiguous[slot] = false;
+  }
+
+  function renderCandidateBoxes(slot, boxes, isAmbiguous) {
+    const els = slotEls(slot);
+    clearCandidateBoxes(slot);
+    if (!isAmbiguous || !Array.isArray(boxes) || boxes.length === 0 || !els.candidateLayer) return;
+
+    state.ambiguous[slot] = true;
+    els.dropzone.classList.add("has-candidates");
+    els.candidateLayer.classList.remove("hidden");
+
+    boxes.forEach((c, idx) => {
+      const nb = c.norm_bbox;
+      if (!Array.isArray(nb) || nb.length !== 4) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "candidate-box";
+      btn.style.left = (nb[0] * 100).toFixed(2) + "%";
+      btn.style.top = (nb[1] * 100).toFixed(2) + "%";
+      btn.style.width = ((nb[2] - nb[0]) * 100).toFixed(2) + "%";
+      btn.style.height = ((nb[3] - nb[1]) * 100).toFixed(2) + "%";
+      btn.title = `Select signature #${idx + 1} (conf ${Number(c.confidence || 0).toFixed(2)})`;
+
+      const tag = document.createElement("span");
+      tag.className = "candidate-tag";
+      tag.textContent = `#${idx + 1} (${Number(c.confidence || 0).toFixed(2)})`;
+      btn.appendChild(tag);
+
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (slot === "reference") state.refBbox = nb.slice();
+        else state.queryBbox = nb.slice();
+        applySelectBoxUI(slot);
+        clearCandidateBoxes(slot);
+        if (!state.ambiguous.reference && !state.ambiguous.query) {
+          verifySignatures();
+        }
+      });
+
+      els.candidateLayer.appendChild(btn);
+    });
+  }
+
   function toggleCropMode(slot) {
     const bbox = slot === "reference" ? state.refBbox : state.queryBbox;
     if (bbox && !state.cropMode[slot]) {
@@ -354,7 +409,7 @@
 
     els.dropzone.addEventListener("click", (e) => {
       if (state.cropMode[slot]) return;
-      if (e.target.closest(".chip-btn")) return;
+      if (e.target.closest(".chip-btn") || e.target.closest(".candidate-box")) return;
       els.input.click();
     });
 
@@ -484,10 +539,11 @@
       verdictNote.textContent = d.message;
     }
 
-    const multi = d.multi_signature_info;
-    if (hasScore && multi && (multi.ref_detected > 1 || multi.query_detected > 1)) {
-      verdictNote.textContent +=
-        ` (Auto-selected best match from ${multi.ref_detected} reference & ${multi.query_detected} target signature(s).)`;
+    clearCandidateBoxes("reference");
+    clearCandidateBoxes("query");
+    if (d.selection_required && d.candidates) {
+      renderCandidateBoxes("reference", d.candidates.reference, Boolean(d.candidates.reference_ambiguous));
+      renderCandidateBoxes("query", d.candidates.query, Boolean(d.candidates.query_ambiguous));
     }
 
     verdictBadge.textContent = v;

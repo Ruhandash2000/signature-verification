@@ -122,6 +122,68 @@ def _is_detected_signature(cand: Dict[str, Any]) -> bool:
     return detector_mode == "manual_crop" or detector_mode in ("yolo_onnx", "yolov8")
 
 
+def _normalize_bbox(bbox: list[int], width: int, height: int) -> list[float]:
+    """Normalize pixel [x1, y1, x2, y2] bbox into [0, 1] floats."""
+    w = float(max(1, width))
+    h = float(max(1, height))
+    return [
+        round(max(0.0, min(1.0, bbox[0] / w)), 4),
+        round(max(0.0, min(1.0, bbox[1] / h)), 4),
+        round(max(0.0, min(1.0, bbox[2] / w)), 4),
+        round(max(0.0, min(1.0, bbox[3] / h)), 4),
+    ]
+
+
+def _serialize_candidates(
+    candidates: list[Dict[str, Any]],
+    width: int,
+    height: int,
+) -> list[Dict[str, Any]]:
+    """Serialize candidate boxes for frontend selection (no similarity scores)."""
+    return [
+        {
+            "index": idx,
+            "bbox": c["bbox"],
+            "norm_bbox": _normalize_bbox(c["bbox"], width, height),
+            "confidence": round(float(c.get("confidence", 0.0)), 4),
+            "detector_mode": c.get("detector_mode", "unknown"),
+        }
+        for idx, c in enumerate(candidates)
+    ]
+
+
+def _select_document_candidate(
+    candidates: list[Dict[str, Any]],
+    img_shape: tuple[int, ...],
+    is_id_doc: bool,
+    margin: float = 0.15,
+) -> tuple[Optional[Dict[str, Any]], bool, list[Dict[str, Any]]]:
+    """Pick ONE signature candidate per document by detector confidence only.
+
+    For ID documents with >= 2 detected signatures, always mark ambiguous so
+    the user chooses (issuing-authority signature may outscore the holder's).
+    """
+    h, w = img_shape[:2]
+    valid = [c for c in candidates if _is_detected_signature(c)]
+    if not valid:
+        return None, False, []
+
+    if len(valid) == 1 and valid[0].get("detector_mode") == "manual_crop":
+        return valid[0], False, _serialize_candidates(valid, w, h)
+
+    ranked = sorted(valid, key=lambda c: float(c.get("confidence", 0.0)), reverse=True)
+    if is_id_doc and len(ranked) >= 2:
+        ambiguous = True
+    elif len(ranked) >= 2 and float(ranked[1].get("confidence", 0.0)) >= float(
+        ranked[0].get("confidence", 0.0)
+    ) * (1.0 - margin):
+        ambiguous = True
+    else:
+        ambiguous = False
+
+    return ranked[0], ambiguous, _serialize_candidates(ranked, w, h)
+
+
 def _verdict_from_similarity(
     similarity_percent: Optional[float],
     allow_auto_match: bool = False,
@@ -369,10 +431,10 @@ class SignatureVerifier:
         ref_bbox: Optional[list[float]] = None,
         query_bbox: Optional[list[float]] = None,
     ) -> Dict[str, Any]:
-        """Run multi-signature detection (or manual crop), preprocessing, and best-match verification."""
+        """Select ONE signature per document (never by similarity), then compare once."""
         start_time = time.perf_counter()
 
-        # 1. Detect ALL signature candidates on both documents (or use manual crop)
+        # 1. Detect signature candidates on each document (or use manual crop)
         if ref_bbox and len(ref_bbox) == 4:
             ref_candidates = [self._crop_manual_bbox(ref_image, ref_bbox)]
         else:
@@ -383,73 +445,114 @@ class SignatureVerifier:
         else:
             query_candidates = self.detector.detect_all(query_image, doc_type="notebook", max_candidates=5)
 
-        # 2. Preprocess every candidate once
-        ref_cleans = [preprocess_signature(c["crop"], target_size=TARGET_SIZE) for c in ref_candidates]
-        query_cleans = [preprocess_signature(c["crop"], target_size=TARGET_SIZE) for c in query_candidates]
-
-        # 3. All-vs-All comparison to pick the BEST MATCH (handles NID holder vs authority signature)
-        best_pair: Optional[Dict[str, Any]] = None
-        all_scores: list[Dict[str, Any]] = []
-
-        for r_idx, ref_clean in enumerate(ref_cleans):
-            for q_idx, query_clean in enumerate(query_cleans):
-                if self.onnx_session is not None and self.verifier_mode == "siamese_cnn":
-                    comp = self._compare_onnx(ref_clean, query_clean)
-                elif self.model is not None and self.verifier_mode == "siamese_cnn":
-                    comp = self._compare_siamese(ref_clean, query_clean)
-                else:
-                    comp = self._compare_opencv_fallback(
-                        ref_clean, query_clean, ref_candidates[r_idx]["crop"], query_candidates[q_idx]["crop"]
-                    )
-                entry = {
-                    "ref_index": r_idx,
-                    "query_index": q_idx,
-                    "similarity_percent": comp["similarity_percent"],
-                    "euclidean_distance": comp["euclidean_distance"],
-                    "ref_bbox": ref_candidates[r_idx]["bbox"],
-                    "query_bbox": query_candidates[q_idx]["bbox"],
-                }
-                all_scores.append(entry)
-                if best_pair is None or comp["similarity_percent"] > best_pair["comparison"]["similarity_percent"]:
-                    best_pair = {
-                        "r_idx": r_idx,
-                        "q_idx": q_idx,
-                        "comparison": comp,
-                    }
-
-        assert best_pair is not None
-        ref_idx = best_pair["r_idx"]
-        query_idx = best_pair["q_idx"]
-        ref_det = ref_candidates[ref_idx]
-        query_det = query_candidates[query_idx]
-        ref_clean = ref_cleans[ref_idx]
-        query_clean = query_cleans[query_idx]
-        comparison = best_pair["comparison"]
-
-        similarity_percent: Optional[float] = comparison["similarity_percent"]
-        euclidean_distance: Optional[float] = comparison["euclidean_distance"]
-
-        no_sig = not (
-            _is_detected_signature(ref_det)
-            and _is_detected_signature(query_det)
-            and _has_sufficient_ink(ref_clean)
-            and _has_sufficient_ink(query_clean)
+        # 2. Choose ONE candidate per document by detector confidence only
+        ref_choice, ref_ambiguous, ref_boxes = _select_document_candidate(
+            ref_candidates, ref_image.shape, is_id_doc=True
+        )
+        query_choice, query_ambiguous, query_boxes = _select_document_candidate(
+            query_candidates, query_image.shape, is_id_doc=False
         )
 
-        if no_sig:
-            verdict = "MANUAL REVIEW"
-            similarity_percent = None
-            euclidean_distance = None
-            message: Optional[str] = "no signature found"
-        else:
-            verdict = _verdict_from_similarity(similarity_percent, allow_auto_match=False)
-            message = (
-                "Uncalibrated model — manual review required (automatic MATCHED disabled)."
-                if similarity_percent is not None and similarity_percent >= 75.0
-                else None
+        # Branch 1: No valid detected signature on one or both documents (Step 1 rule)
+        if ref_choice is None or query_choice is None:
+            ref_det = ref_choice if ref_choice is not None else ref_candidates[0]
+            query_det = query_choice if query_choice is not None else query_candidates[0]
+            ref_clean = preprocess_signature(ref_det["crop"], target_size=TARGET_SIZE)
+            query_clean = preprocess_signature(query_det["crop"], target_size=TARGET_SIZE)
+            elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            active_detector = (
+                "manual_crop"
+                if (ref_det["detector_mode"] == "manual_crop" or query_det["detector_mode"] == "manual_crop")
+                else ref_det["detector_mode"]
             )
+            return {
+                "verdict": "MANUAL REVIEW",
+                "message": "no signature found",
+                "selection_required": False,
+                "similarity_percent": None,
+                "euclidean_distance": None,
+                "threshold_used": round(self.threshold, 4),
+                "threshold_display": f"Distance ≤ {self.threshold:.4f} (Match ≥ 75%)",
+                "processing_time_ms": elapsed_ms,
+                "status_badge": self.status_badge,
+                "verifier_mode": self.verifier_mode,
+                "detector_mode": active_detector,
+                "reference": {
+                    "bbox": ref_det["bbox"],
+                    "confidence": ref_det["confidence"],
+                    "fallback_used": ref_det["fallback_used"],
+                    "cropped_image": encode_image_base64(ref_det["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(ref_clean), ".png"),
+                },
+                "query": {
+                    "bbox": query_det["bbox"],
+                    "confidence": query_det["confidence"],
+                    "fallback_used": query_det["fallback_used"],
+                    "cropped_image": encode_image_base64(query_det["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(query_clean), ".png"),
+                },
+                "candidates": {
+                    "reference": ref_boxes,
+                    "query": query_boxes,
+                    "reference_ambiguous": False,
+                    "query_ambiguous": False,
+                },
+                "metrics": {"method": "no_signature_found"},
+            }
 
-        elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+        # Branch 2: Multiple/ambiguous candidates — ask user to pick before running Siamese
+        if ref_ambiguous or query_ambiguous:
+            ref_clean = preprocess_signature(ref_choice["crop"], target_size=TARGET_SIZE)
+            query_clean = preprocess_signature(query_choice["crop"], target_size=TARGET_SIZE)
+            elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            active_detector = (
+                "manual_crop"
+                if (ref_choice["detector_mode"] == "manual_crop" or query_choice["detector_mode"] == "manual_crop")
+                else ref_choice["detector_mode"]
+            )
+            return {
+                "verdict": "MANUAL REVIEW",
+                "message": (
+                    "Multiple signatures detected — click the correct signature box "
+                    "on the highlighted document(s) to select and re-verify."
+                ),
+                "selection_required": True,
+                "similarity_percent": None,
+                "euclidean_distance": None,
+                "threshold_used": round(self.threshold, 4),
+                "threshold_display": f"Distance ≤ {self.threshold:.4f} (Match ≥ 75%)",
+                "processing_time_ms": elapsed_ms,
+                "status_badge": self.status_badge,
+                "verifier_mode": self.verifier_mode,
+                "detector_mode": active_detector,
+                "reference": {
+                    "bbox": ref_choice["bbox"],
+                    "confidence": ref_choice["confidence"],
+                    "fallback_used": ref_choice["fallback_used"],
+                    "cropped_image": encode_image_base64(ref_choice["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(ref_clean), ".png"),
+                },
+                "query": {
+                    "bbox": query_choice["bbox"],
+                    "confidence": query_choice["confidence"],
+                    "fallback_used": query_choice["fallback_used"],
+                    "cropped_image": encode_image_base64(query_choice["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(query_clean), ".png"),
+                },
+                "candidates": {
+                    "reference": ref_boxes,
+                    "query": query_boxes,
+                    "reference_ambiguous": ref_ambiguous,
+                    "query_ambiguous": query_ambiguous,
+                },
+                "metrics": {"method": "selection_required"},
+            }
+
+        # Branch 3: Single clear signature on each document — preprocess & compare ONCE
+        ref_det = ref_choice
+        query_det = query_choice
+        ref_clean = preprocess_signature(ref_det["crop"], target_size=TARGET_SIZE)
+        query_clean = preprocess_signature(query_det["crop"], target_size=TARGET_SIZE)
 
         active_detector = (
             "manual_crop"
@@ -457,9 +560,66 @@ class SignatureVerifier:
             else ref_det["detector_mode"]
         )
 
+        if not (_has_sufficient_ink(ref_clean) and _has_sufficient_ink(query_clean)):
+            elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            return {
+                "verdict": "MANUAL REVIEW",
+                "message": "no signature found",
+                "selection_required": False,
+                "similarity_percent": None,
+                "euclidean_distance": None,
+                "threshold_used": round(self.threshold, 4),
+                "threshold_display": f"Distance ≤ {self.threshold:.4f} (Match ≥ 75%)",
+                "processing_time_ms": elapsed_ms,
+                "status_badge": self.status_badge,
+                "verifier_mode": self.verifier_mode,
+                "detector_mode": active_detector,
+                "reference": {
+                    "bbox": ref_det["bbox"],
+                    "confidence": ref_det["confidence"],
+                    "fallback_used": ref_det["fallback_used"],
+                    "cropped_image": encode_image_base64(ref_det["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(ref_clean), ".png"),
+                },
+                "query": {
+                    "bbox": query_det["bbox"],
+                    "confidence": query_det["confidence"],
+                    "fallback_used": query_det["fallback_used"],
+                    "cropped_image": encode_image_base64(query_det["crop"], ".png"),
+                    "cleaned_image": encode_image_base64(to_display_image(query_clean), ".png"),
+                },
+                "candidates": {
+                    "reference": ref_boxes,
+                    "query": query_boxes,
+                    "reference_ambiguous": False,
+                    "query_ambiguous": False,
+                },
+                "metrics": {"method": "no_signature_found"},
+            }
+
+        if self.onnx_session is not None and self.verifier_mode == "siamese_cnn":
+            comparison = self._compare_onnx(ref_clean, query_clean)
+        elif self.model is not None and self.verifier_mode == "siamese_cnn":
+            comparison = self._compare_siamese(ref_clean, query_clean)
+        else:
+            comparison = self._compare_opencv_fallback(
+                ref_clean, query_clean, ref_det["crop"], query_det["crop"]
+            )
+
+        similarity_percent: float = comparison["similarity_percent"]
+        euclidean_distance: float = comparison["euclidean_distance"]
+        verdict = _verdict_from_similarity(similarity_percent, allow_auto_match=False)
+        message: Optional[str] = (
+            "Uncalibrated model — manual review required (automatic MATCHED disabled)."
+            if similarity_percent >= 75.0
+            else None
+        )
+        elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+
         return {
             "verdict": verdict,
             "message": message,
+            "selection_required": False,
             "similarity_percent": similarity_percent,
             "euclidean_distance": euclidean_distance,
             "threshold_used": comparison["threshold_used"],
@@ -482,12 +642,11 @@ class SignatureVerifier:
                 "cropped_image": encode_image_base64(query_det["crop"], ".png"),
                 "cleaned_image": encode_image_base64(to_display_image(query_clean), ".png"),
             },
-            "multi_signature_info": {
-                "ref_detected": len(ref_candidates),
-                "query_detected": len(query_candidates),
-                "selected_ref_index": ref_idx,
-                "selected_query_index": query_idx,
-                "all_scores": all_scores,
+            "candidates": {
+                "reference": ref_boxes,
+                "query": query_boxes,
+                "reference_ambiguous": False,
+                "query_ambiguous": False,
             },
             "metrics": comparison["metrics"],
         }
