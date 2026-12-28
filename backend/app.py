@@ -18,7 +18,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .preprocess import decode_document_bytes, encode_image_base64
+from .preprocess import (
+    crop_region_from_document_bytes,
+    decode_document_bytes,
+    encode_image_base64,
+)
 from .supabase_client import SupabaseLogger
 from .verify import SignatureVerifier
 
@@ -60,6 +64,28 @@ def _decode_upload(upload: UploadFile, data: bytes, field_name: str):
             filename=upload.filename,
             content_type=upload.content_type,
             pdf_dpi=180,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"{field_name}: {exc}") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+def _crop_upload_region(
+    upload: UploadFile,
+    data: bytes,
+    norm_bbox: List[float],
+    field_name: str,
+):
+    """Crop a normalized region directly from the original uploaded bytes."""
+    if not data:
+        raise HTTPException(status_code=400, detail=f"Uploaded file '{field_name}' is empty.")
+    try:
+        return crop_region_from_document_bytes(
+            data,
+            norm_bbox=norm_bbox,
+            filename=upload.filename,
+            content_type=upload.content_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"{field_name}: {exc}") from exc
@@ -159,11 +185,22 @@ async def verify_signatures(
     ref_bytes = await reference_image.read()
     query_bytes = await query_image.read()
 
-    ref_img = _decode_upload(reference_image, ref_bytes, "reference_image")
-    query_img = _decode_upload(query_image, query_bytes, "query_image")
-
     parsed_ref_bbox = _parse_bbox(ref_bbox)
     parsed_query_bbox = _parse_bbox(query_bbox)
+
+    if parsed_ref_bbox is not None:
+        ref_manual_crop = _crop_upload_region(reference_image, ref_bytes, parsed_ref_bbox, "reference_image")
+        ref_img = None
+    else:
+        ref_img = _decode_upload(reference_image, ref_bytes, "reference_image")
+        ref_manual_crop = None
+
+    if parsed_query_bbox is not None:
+        query_manual_crop = _crop_upload_region(query_image, query_bytes, parsed_query_bbox, "query_image")
+        query_img = None
+    else:
+        query_img = _decode_upload(query_image, query_bytes, "query_image")
+        query_manual_crop = None
 
     try:
         result = verifier.verify(
@@ -171,6 +208,8 @@ async def verify_signatures(
             query_img,
             ref_bbox=parsed_ref_bbox,
             query_bbox=parsed_query_bbox,
+            ref_manual_crop=ref_manual_crop,
+            query_manual_crop=query_manual_crop,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Verification failed: {exc}") from exc

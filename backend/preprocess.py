@@ -265,6 +265,112 @@ def render_pdf_first_page(data: bytes, dpi: int = 180, max_dim: int = 1600) -> n
         doc.close()
 
 
+def crop_region_from_document_bytes(
+    data: bytes,
+    norm_bbox: list[float],
+    filename: str | None = None,
+    content_type: str | None = None,
+    max_long_side: int = 1200,
+) -> tuple[np.ndarray, list[int]]:
+    """Crop a normalized [x0, y0, x1, y1] region from the ORIGINAL uploaded bytes.
+
+    - For PDFs: re-renders ONLY the clipped region via PyMuPDF, capped at ~1.5x
+      the native DPI of any large embedded scan (never rendering the full page
+      at high DPI).
+    - For images: decodes at full native resolution and slices the region
+      before downscaling only if the crop itself exceeds `max_long_side`.
+    """
+    if not data:
+        raise ValueError("Uploaded file is empty.")
+    if not norm_bbox or len(norm_bbox) != 4:
+        raise ValueError("Bounding box must have 4 normalized coordinates.")
+
+    x0 = max(0.0, min(1.0, float(norm_bbox[0])))
+    y0 = max(0.0, min(1.0, float(norm_bbox[1])))
+    x1 = max(0.0, min(1.0, float(norm_bbox[2])))
+    y1 = max(0.0, min(1.0, float(norm_bbox[3])))
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError("Bounding box must have positive width and height.")
+
+    if is_pdf_bytes(data, filename=filename, content_type=content_type):
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            try:
+                import fitz  # fallback for older PyMuPDF releases
+            except ImportError as exc:
+                raise RuntimeError(
+                    "PDF upload requires PyMuPDF. Install it with: pip install pymupdf"
+                ) from exc
+
+        try:
+            doc = fitz.open(stream=data, filetype="pdf")
+        except Exception as exc:
+            raise ValueError(f"Could not open PDF document: {exc}") from exc
+
+        try:
+            if len(doc) == 0:
+                raise ValueError("Uploaded PDF contains no pages.")
+            page = doc.load_page(0)
+            pw = float(page.rect.width)
+            ph = float(page.rect.height)
+
+            best_native_dpi = 0.0
+            for info in page.get_image_info():
+                ix0, iy0, ix1, iy1 = info["bbox"]
+                area = max(0.0, (ix1 - ix0) * (iy1 - iy0))
+                if area > 0.25 * pw * ph:
+                    img_dpi = (
+                        info["width"] * info["height"] / max(1e-6, area / (72.0 ** 2))
+                    ) ** 0.5
+                    best_native_dpi = max(best_native_dpi, float(img_dpi))
+
+            max_dpi = (
+                min(600.0, max(150.0, best_native_dpi * 1.5))
+                if best_native_dpi > 0.0
+                else 600.0
+            )
+            clip = fitz.Rect(x0 * pw, y0 * ph, x1 * pw, y1 * ph)
+            zoom = min(
+                max_long_side / max(clip.width, clip.height, 1e-3),
+                max_dpi / 72.0,
+            )
+            pixmap = page.get_pixmap(
+                matrix=fitz.Matrix(zoom, zoom),
+                clip=clip,
+                colorspace=fitz.csRGB,
+                alpha=False,
+            )
+            rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+                pixmap.height, pixmap.width, 3
+            )
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR).copy()
+            px_bbox = [
+                int(round(x0 * pw * zoom)),
+                int(round(y0 * ph * zoom)),
+                int(round(x1 * pw * zoom)),
+                int(round(y1 * ph * zoom)),
+            ]
+            fitz.TOOLS.store_shrink(100)
+            return bgr, px_bbox
+        finally:
+            doc.close()
+
+    arr = np.frombuffer(data, dtype=np.uint8)
+    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if image is None or image.size == 0:
+        raise ValueError("Could not decode file as a valid image (PNG/JPG/WEBP) or PDF.")
+    h, w = image.shape[:2]
+    px0 = max(0, min(w - 1, int(round(x0 * w))))
+    py0 = max(0, min(h - 1, int(round(y0 * h))))
+    px1 = max(px0 + 1, min(w, int(round(x1 * w))))
+    py1 = max(py0 + 1, min(h, int(round(y1 * h))))
+    crop = image[py0:py1, px0:px1].copy()
+    del image
+    crop = _downscale_max_dim(crop, max_dim=max_long_side)
+    return crop, [px0, py0, px1, py1]
+
+
 def decode_document_bytes(
     data: bytes,
     filename: str | None = None,

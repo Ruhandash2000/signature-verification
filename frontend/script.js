@@ -490,7 +490,7 @@
     const { slot } = state.dragging;
     state.dragging = null;
     const box = slot === "reference" ? state.refBbox : state.queryBbox;
-    if (!box || (box[2] - box[0]) < 0.02 || (box[3] - box[1]) < 0.02) {
+    if (!box || (box[2] - box[0]) < 0.005 || (box[3] - box[1]) < 0.005) {
       if (slot === "reference") state.refBbox = null;
       else state.queryBbox = null;
     }

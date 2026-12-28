@@ -426,32 +426,72 @@ class SignatureVerifier:
 
     def verify(
         self,
-        ref_image: np.ndarray,
-        query_image: np.ndarray,
+        ref_image: Optional[np.ndarray],
+        query_image: Optional[np.ndarray],
         ref_bbox: Optional[list[float]] = None,
         query_bbox: Optional[list[float]] = None,
+        ref_manual_crop: Optional[tuple[np.ndarray, list[int]]] = None,
+        query_manual_crop: Optional[tuple[np.ndarray, list[int]]] = None,
     ) -> Dict[str, Any]:
         """Select ONE signature per document (never by similarity), then compare once."""
         start_time = time.perf_counter()
 
-        # 1. Detect signature candidates on each document (or use manual crop)
-        if ref_bbox and len(ref_bbox) == 4:
+        # 1. Detect signature candidates on each document (or use manual/full-res crop)
+        if ref_manual_crop is not None:
+            crop_img, px_bbox = ref_manual_crop
+            ref_candidates = [
+                {
+                    "crop": crop_img,
+                    "bbox": px_bbox,
+                    "confidence": 1.0,
+                    "detector_mode": "manual_crop",
+                    "fallback_used": False,
+                    "norm_bbox": ref_bbox,
+                }
+            ]
+        elif ref_bbox and len(ref_bbox) == 4:
+            if ref_image is None:
+                raise ValueError("ref_image is required when ref_manual_crop is not provided.")
             ref_candidates = [self._crop_manual_bbox(ref_image, ref_bbox)]
         else:
+            if ref_image is None:
+                raise ValueError("ref_image is required for automatic signature detection.")
             ref_candidates = self.detector.detect_all(ref_image, doc_type="id_card", max_candidates=5)
 
-        if query_bbox and len(query_bbox) == 4:
+        if query_manual_crop is not None:
+            crop_img, px_bbox = query_manual_crop
+            query_candidates = [
+                {
+                    "crop": crop_img,
+                    "bbox": px_bbox,
+                    "confidence": 1.0,
+                    "detector_mode": "manual_crop",
+                    "fallback_used": False,
+                    "norm_bbox": query_bbox,
+                }
+            ]
+        elif query_bbox and len(query_bbox) == 4:
+            if query_image is None:
+                raise ValueError("query_image is required when query_manual_crop is not provided.")
             query_candidates = [self._crop_manual_bbox(query_image, query_bbox)]
         else:
+            if query_image is None:
+                raise ValueError("query_image is required for automatic signature detection.")
             query_candidates = self.detector.detect_all(query_image, doc_type="notebook", max_candidates=5)
 
         # 2. Choose ONE candidate per document by detector confidence only
+        ref_shape = ref_image.shape if ref_image is not None else ref_candidates[0]["crop"].shape
+        query_shape = query_image.shape if query_image is not None else query_candidates[0]["crop"].shape
         ref_choice, ref_ambiguous, ref_boxes = _select_document_candidate(
-            ref_candidates, ref_image.shape, is_id_doc=True
+            ref_candidates, ref_shape, is_id_doc=True
         )
         query_choice, query_ambiguous, query_boxes = _select_document_candidate(
-            query_candidates, query_image.shape, is_id_doc=False
+            query_candidates, query_shape, is_id_doc=False
         )
+        if ref_manual_crop is not None and ref_bbox and len(ref_bbox) == 4 and ref_boxes:
+            ref_boxes[0]["norm_bbox"] = [round(float(v), 4) for v in ref_bbox]
+        if query_manual_crop is not None and query_bbox and len(query_bbox) == 4 and query_boxes:
+            query_boxes[0]["norm_bbox"] = [round(float(v), 4) for v in query_bbox]
 
         # Branch 1: No valid detected signature on one or both documents (Step 1 rule)
         if ref_choice is None or query_choice is None:
