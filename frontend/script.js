@@ -448,7 +448,12 @@
     setStepper("done");
 
     const v = (d.verdict || "MANUAL REVIEW").toUpperCase();
-    const sim = Math.max(0, Math.min(100, Number(d.similarity_percent || 0)));
+    const hasScore =
+      d.similarity_percent !== null &&
+      d.similarity_percent !== undefined &&
+      Number.isFinite(Number(d.similarity_percent));
+    const sim = hasScore ? Math.max(0, Math.min(100, Number(d.similarity_percent))) : 0;
+    const scorePctEl = document.querySelector(".score-pct");
 
     summaryCard.classList.remove("theme-matched", "theme-review", "theme-mismatched");
     verdictBadge.classList.remove("verdict-matched", "verdict-review", "verdict-mismatched");
@@ -468,19 +473,35 @@
       summaryCard.classList.add("theme-review");
       verdictBadge.classList.add("verdict-review");
       progressFill.classList.add("fill-review");
-      verdictNote.textContent = "Score falls within the review band. Recommend manual examiner verification.";
+      verdictNote.textContent = d.message || (
+        hasScore
+          ? "Score falls within the review band. Recommend manual examiner verification."
+          : "No signature found."
+      );
+    }
+
+    if (hasScore && d.message) {
+      verdictNote.textContent = d.message;
     }
 
     const multi = d.multi_signature_info;
-    if (multi && (multi.ref_detected > 1 || multi.query_detected > 1)) {
+    if (hasScore && multi && (multi.ref_detected > 1 || multi.query_detected > 1)) {
       verdictNote.textContent +=
         ` (Auto-selected best match from ${multi.ref_detected} reference & ${multi.query_detected} target signature(s).)`;
     }
 
     verdictBadge.textContent = v;
-    similarityValue.textContent = sim.toFixed(1);
-    progressFill.style.width = sim + "%";
-    progressTrack.setAttribute("aria-valuenow", sim.toFixed(1));
+    if (hasScore) {
+      similarityValue.textContent = sim.toFixed(1);
+      if (scorePctEl) scorePctEl.classList.remove("hidden");
+      progressFill.style.width = sim + "%";
+      progressTrack.setAttribute("aria-valuenow", sim.toFixed(1));
+    } else {
+      similarityValue.textContent = "--";
+      if (scorePctEl) scorePctEl.classList.add("hidden");
+      progressFill.style.width = "0%";
+      progressTrack.setAttribute("aria-valuenow", "0");
+    }
 
     const ref = d.reference || {};
     const qry = d.query || {};
@@ -500,7 +521,10 @@
 
     metricDetection.textContent = formatDetector(d.detector_mode);
     metricEngine.textContent = formatEngine(d.verifier_mode);
-    metricDistance.textContent = Number(d.euclidean_distance || 0).toFixed(4);
+    metricDistance.textContent =
+      d.euclidean_distance === null || d.euclidean_distance === undefined
+        ? "--"
+        : Number(d.euclidean_distance).toFixed(4);
     metricThreshold.textContent =
       d.threshold_display ||
       (typeof d.threshold_used === "number" ? d.threshold_used.toFixed(4) : "--");

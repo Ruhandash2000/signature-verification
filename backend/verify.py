@@ -101,9 +101,35 @@ def _compute_soft_ink_overlap(clean1: np.ndarray, clean2: np.ndarray) -> float:
     return float(np.clip(cosine, 0.0, 1.0))
 
 
-def _verdict_from_similarity(similarity_percent: float) -> str:
+def _has_sufficient_ink(
+    clean_binary: np.ndarray,
+    min_ink_pixels: int = 80,
+    min_ink_ratio: float = 0.0025,
+) -> bool:
+    """Return True only when the 150x220 cleaned binary image has enough ink pixels."""
+    if clean_binary is None or clean_binary.size == 0:
+        return False
+    ink_pixels = int(np.count_nonzero(clean_binary > 127))
+    ink_ratio = ink_pixels / float(clean_binary.size)
+    return ink_pixels >= min_ink_pixels and ink_ratio >= min_ink_ratio
+
+
+def _is_detected_signature(cand: Dict[str, Any]) -> bool:
+    """Reject contour/zone fallback crops from being treated as detected signatures."""
+    detector_mode = cand.get("detector_mode")
+    if cand.get("fallback_used", False) or detector_mode in ("opencv_fallback", "opencv_id_zone"):
+        return False
+    return detector_mode == "manual_crop" or detector_mode in ("yolo_onnx", "yolov8")
+
+
+def _verdict_from_similarity(
+    similarity_percent: Optional[float],
+    allow_auto_match: bool = False,
+) -> str:
     """Map calibrated similarity percentage [0, 100] to a verification verdict."""
-    if similarity_percent >= 75.0:
+    if similarity_percent is None:
+        return "MANUAL REVIEW"
+    if allow_auto_match and similarity_percent >= 75.0:
         return "MATCHED"
     if similarity_percent >= 50.0:
         return "MANUAL REVIEW"
@@ -400,8 +426,29 @@ class SignatureVerifier:
         query_clean = query_cleans[query_idx]
         comparison = best_pair["comparison"]
 
-        similarity_percent = comparison["similarity_percent"]
-        verdict = _verdict_from_similarity(similarity_percent)
+        similarity_percent: Optional[float] = comparison["similarity_percent"]
+        euclidean_distance: Optional[float] = comparison["euclidean_distance"]
+
+        no_sig = not (
+            _is_detected_signature(ref_det)
+            and _is_detected_signature(query_det)
+            and _has_sufficient_ink(ref_clean)
+            and _has_sufficient_ink(query_clean)
+        )
+
+        if no_sig:
+            verdict = "MANUAL REVIEW"
+            similarity_percent = None
+            euclidean_distance = None
+            message: Optional[str] = "no signature found"
+        else:
+            verdict = _verdict_from_similarity(similarity_percent, allow_auto_match=False)
+            message = (
+                "Uncalibrated model — manual review required (automatic MATCHED disabled)."
+                if similarity_percent is not None and similarity_percent >= 75.0
+                else None
+            )
+
         elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
 
         active_detector = (
@@ -412,8 +459,9 @@ class SignatureVerifier:
 
         return {
             "verdict": verdict,
+            "message": message,
             "similarity_percent": similarity_percent,
-            "euclidean_distance": comparison["euclidean_distance"],
+            "euclidean_distance": euclidean_distance,
             "threshold_used": comparison["threshold_used"],
             "threshold_display": comparison["threshold_display"],
             "processing_time_ms": elapsed_ms,
