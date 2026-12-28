@@ -1,8 +1,8 @@
 {
   "embedding_dim": 128,
-  "best_threshold": 0.64,
+  "best_threshold": 0.41,
   "margin": 1.0,
-  "val_accuracy": 0.975,
+  "val_accuracy": 0.8467,
   "input_size": [
     150,
     220
