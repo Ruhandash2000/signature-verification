@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -114,12 +115,17 @@ def _has_sufficient_ink(
     return ink_pixels >= min_ink_pixels and ink_ratio >= min_ink_ratio
 
 
+def _use_locate_detector() -> bool:
+    """Return True when DETECTOR=locate is enabled in the environment."""
+    return os.environ.get("DETECTOR", "").strip().lower() == "locate"
+
+
 def _is_detected_signature(cand: Dict[str, Any]) -> bool:
     """Reject contour/zone fallback crops from being treated as detected signatures."""
     detector_mode = cand.get("detector_mode")
     if cand.get("fallback_used", False) or detector_mode in ("opencv_fallback", "opencv_id_zone"):
         return False
-    return detector_mode == "manual_crop" or detector_mode in ("yolo_onnx", "yolov8")
+    return detector_mode == "manual_crop" or detector_mode in ("yolo_onnx", "locate_yolo_onnx", "yolov8")
 
 
 def _normalize_bbox(bbox: list[int], width: int, height: int) -> list[float]:
@@ -144,7 +150,11 @@ def _serialize_candidates(
         {
             "index": idx,
             "bbox": c["bbox"],
-            "norm_bbox": _normalize_bbox(c["bbox"], width, height),
+            "norm_bbox": (
+                [round(float(v), 4) for v in c["norm_bbox"]]
+                if isinstance(c.get("norm_bbox"), list) and len(c["norm_bbox"]) == 4
+                else _normalize_bbox(c["bbox"], width, height)
+            ),
             "confidence": round(float(c.get("confidence", 0.0)), 4),
             "detector_mode": c.get("detector_mode", "unknown"),
         }
@@ -297,11 +307,16 @@ class SignatureVerifier:
 
     def get_status(self) -> Dict[str, Any]:
         """Return runtime status metadata for the UI status badge."""
+        det_mode = (
+            "locate_yolo_onnx"
+            if (_use_locate_detector() and self.detector.mode == "yolo_onnx")
+            else self.detector.mode
+        )
         return {
             "status_badge": self.status_badge,
             "verifier_mode": self.verifier_mode,
             "runtime_backend": self.runtime_backend,
-            "detector_mode": self.detector.mode,
+            "detector_mode": det_mode,
             "siamese_weights_present": self.siamese_weights_path.is_file(),
             "onnx_weights_present": self.onnx_weights_path.is_file(),
             "yolo_weights_present": self.detector.weights_path is not None,
@@ -432,9 +447,14 @@ class SignatureVerifier:
         query_bbox: Optional[list[float]] = None,
         ref_manual_crop: Optional[tuple[np.ndarray, list[int]]] = None,
         query_manual_crop: Optional[tuple[np.ndarray, list[int]]] = None,
+        ref_bytes: Optional[bytes] = None,
+        ref_is_pdf: bool = False,
+        query_bytes: Optional[bytes] = None,
+        query_is_pdf: bool = False,
     ) -> Dict[str, Any]:
         """Select ONE signature per document (never by similarity), then compare once."""
         start_time = time.perf_counter()
+        use_locate = _use_locate_detector()
 
         # 1. Detect signature candidates on each document (or use manual/full-res crop)
         if ref_manual_crop is not None:
@@ -453,6 +473,10 @@ class SignatureVerifier:
             if ref_image is None:
                 raise ValueError("ref_image is required when ref_manual_crop is not provided.")
             ref_candidates = [self._crop_manual_bbox(ref_image, ref_bbox)]
+        elif use_locate and ref_bytes is not None:
+            ref_candidates = self.detector.detect_all_from_bytes(
+                ref_bytes, is_pdf=ref_is_pdf, max_candidates=5
+            )
         else:
             if ref_image is None:
                 raise ValueError("ref_image is required for automatic signature detection.")
@@ -474,6 +498,10 @@ class SignatureVerifier:
             if query_image is None:
                 raise ValueError("query_image is required when query_manual_crop is not provided.")
             query_candidates = [self._crop_manual_bbox(query_image, query_bbox)]
+        elif use_locate and query_bytes is not None:
+            query_candidates = self.detector.detect_all_from_bytes(
+                query_bytes, is_pdf=query_is_pdf, max_candidates=5
+            )
         else:
             if query_image is None:
                 raise ValueError("query_image is required for automatic signature detection.")

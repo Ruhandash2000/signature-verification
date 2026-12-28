@@ -22,6 +22,7 @@ from .preprocess import (
     crop_region_from_document_bytes,
     decode_document_bytes,
     encode_image_base64,
+    is_pdf_bytes,
 )
 from .supabase_client import SupabaseLogger
 from .verify import SignatureVerifier
@@ -187,10 +188,19 @@ async def verify_signatures(
 
     parsed_ref_bbox = _parse_bbox(ref_bbox)
     parsed_query_bbox = _parse_bbox(query_bbox)
+    use_locate = os.environ.get("DETECTOR", "").strip().lower() == "locate"
+
+    ref_is_pdf = is_pdf_bytes(ref_bytes, filename=reference_image.filename, content_type=reference_image.content_type)
+    query_is_pdf = is_pdf_bytes(query_bytes, filename=query_image.filename, content_type=query_image.content_type)
 
     if parsed_ref_bbox is not None:
         ref_manual_crop = _crop_upload_region(reference_image, ref_bytes, parsed_ref_bbox, "reference_image")
         ref_img = None
+    elif use_locate:
+        if not ref_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded file 'reference_image' is empty.")
+        ref_img = None
+        ref_manual_crop = None
     else:
         ref_img = _decode_upload(reference_image, ref_bytes, "reference_image")
         ref_manual_crop = None
@@ -198,6 +208,11 @@ async def verify_signatures(
     if parsed_query_bbox is not None:
         query_manual_crop = _crop_upload_region(query_image, query_bytes, parsed_query_bbox, "query_image")
         query_img = None
+    elif use_locate:
+        if not query_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded file 'query_image' is empty.")
+        query_img = None
+        query_manual_crop = None
     else:
         query_img = _decode_upload(query_image, query_bytes, "query_image")
         query_manual_crop = None
@@ -210,7 +225,13 @@ async def verify_signatures(
             query_bbox=parsed_query_bbox,
             ref_manual_crop=ref_manual_crop,
             query_manual_crop=query_manual_crop,
+            ref_bytes=ref_bytes if use_locate else None,
+            ref_is_pdf=ref_is_pdf,
+            query_bytes=query_bytes if use_locate else None,
+            query_is_pdf=query_is_pdf,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Verification failed: {exc}") from exc
 

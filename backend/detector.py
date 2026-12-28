@@ -509,3 +509,60 @@ class SignatureDetector:
         if ny2 <= ny1:
             ny1, ny2 = 0, img_h
         return [nx1, ny1, nx2, ny2]
+
+    def detect_all_from_bytes(
+        self,
+        data: bytes,
+        is_pdf: bool,
+        max_candidates: int = 5,
+        conf_thr: float = 0.2,
+    ) -> List[Dict[str, Any]]:
+        """Find candidate boxes using backend/locate.py (no select(); Step 2 rules live in verify.py)."""
+        if self.onnx_session is None:
+            from .preprocess import decode_document_bytes
+
+            decoded = decode_document_bytes(
+                data,
+                filename="doc.pdf" if is_pdf else "doc.png",
+                pdf_dpi=180,
+            )
+            return self.detect_all(decoded, max_candidates=max_candidates)
+
+        from . import locate
+
+        run_yolo = lambda im: [(*b, c) for b, c in self._run_yolo_onnx_single(im, conf_thr=conf_thr)]
+        with locate.Source(data, is_pdf) as src:
+            raw_cands = locate.locate(src, run_yolo, conf_min=conf_thr)
+            if not raw_cands:
+                return [
+                    {
+                        "crop": src.render((0.0, 0.0, 1.0, 1.0), 800),
+                        "bbox": [0, 0, int(src.w), int(src.h)],
+                        "confidence": 0.0,
+                        "detector_mode": "opencv_fallback",
+                        "fallback_used": True,
+                    }
+                ]
+
+            ranked = sorted(raw_cands, key=lambda c: float(c["conf"]), reverse=True)[:max_candidates]
+            results: List[Dict[str, Any]] = []
+            for c in ranked:
+                norm_box = [round(float(v), 4) for v in c["box"]]
+                px_box = [
+                    int(round(norm_box[0] * src.w)),
+                    int(round(norm_box[1] * src.h)),
+                    int(round(norm_box[2] * src.w)),
+                    int(round(norm_box[3] * src.h)),
+                ]
+                crop = src.render(locate.pad(c["box"], frac=0.08), 600)
+                results.append(
+                    {
+                        "crop": crop,
+                        "bbox": px_box,
+                        "norm_bbox": norm_box,
+                        "confidence": round(float(c["conf"]), 4),
+                        "detector_mode": "locate_yolo_onnx",
+                        "fallback_used": False,
+                    }
+                )
+            return results

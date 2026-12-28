@@ -30,19 +30,38 @@ class Source:
                 best = max(best, (info["width"] * info["height"] / (area / 72**2)) ** 0.5)
         return min(600.0, max(150.0, best * 1.5)) if best else 600.0
 
+    def close(self):
+        if self.is_pdf and getattr(self, "doc", None) is not None:
+            self.doc.close()
+            self.doc = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
     def render(self, box, long_side):
-        x0, y0, x1, y1 = box
+        x0 = max(0.0, min(1.0, float(box[0])))
+        y0 = max(0.0, min(1.0, float(box[1])))
+        x1 = max(0.0, min(1.0, float(box[2])))
+        y1 = max(0.0, min(1.0, float(box[3])))
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("Render box must have positive width and height")
         if self.is_pdf:
             clip = pymupdf.Rect(x0 * self.w, y0 * self.h, x1 * self.w, y1 * self.h)
-            zoom = min(long_side / max(clip.width, clip.height), self.max_dpi / 72)
+            zoom = min(long_side / max(clip.width, clip.height, 1e-3), self.max_dpi / 72)
             pix = self.page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip,
                                        colorspace=pymupdf.csRGB, alpha=False)
             rgb = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
-            out = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            out = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR).copy()
             pymupdf.TOOLS.store_shrink(100)
             return out
-        crop = self.img[int(y0 * self.h):int(np.ceil(y1 * self.h)),
-                        int(x0 * self.w):int(np.ceil(x1 * self.w))]
+        px0 = max(0, min(self.w - 1, int(x0 * self.w)))
+        py0 = max(0, min(self.h - 1, int(y0 * self.h)))
+        px1 = max(px0 + 1, min(self.w, int(np.ceil(x1 * self.w))))
+        py1 = max(py0 + 1, min(self.h, int(np.ceil(y1 * self.h))))
+        crop = self.img[py0:py1, px0:px1]
         s = min(1.0, long_side / max(crop.shape[:2]))
         return cv2.resize(crop, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
 
