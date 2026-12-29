@@ -123,6 +123,11 @@ async def serve_js() -> FileResponse:
     return _serve_frontend_file("script.js")
 
 
+@app.get("/viewer.js", include_in_schema=False)
+async def serve_viewer_js() -> FileResponse:
+    return _serve_frontend_file("viewer.js")
+
+
 @app.get("/api/health")
 async def health_check() -> Dict[str, str]:
     """Basic health check endpoint for Render/Railway/uptime checks."""

@@ -93,8 +93,15 @@
                 <p id="refPdfMeta" class="pdf-meta">Loading page 1 preview...</p>
               </div>
               <div id="refHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
-                <span>Click or drop to replace</span>
+                <span>Drop file to replace</span>
               </div>
+            </div>
+
+            <div id="refZoomBar" class="zoom-toolbar hidden" aria-label="Reference document zoom controls">
+              <button id="refZoomOut" class="zoom-btn" type="button" aria-label="Zoom out">&minus;</button>
+              <span id="refZoomLabel" class="zoom-readout">1.0x</span>
+              <button id="refZoomIn" class="zoom-btn" type="button" aria-label="Zoom in">+</button>
+              <button id="refZoomReset" class="zoom-btn zoom-btn-reset" type="button">Reset</button>
             </div>
 
             <div class="card-footer">
@@ -104,6 +111,7 @@
               </div>
               <div class="footer-actions">
                 <button id="refCropBtn" class="chip-btn hidden" type="button">Select Area</button>
+                <button id="refChangeBtn" class="chip-btn hidden" type="button">Change file</button>
                 <button id="refClearBtn" class="text-btn hidden" type="button">Clear</button>
               </div>
             </div>
@@ -142,8 +150,15 @@
                 <p id="queryPdfMeta" class="pdf-meta">Loading page 1 preview...</p>
               </div>
               <div id="queryHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
-                <span>Click or drop to replace</span>
+                <span>Drop file to replace</span>
               </div>
+            </div>
+
+            <div id="queryZoomBar" class="zoom-toolbar hidden" aria-label="Target document zoom controls">
+              <button id="queryZoomOut" class="zoom-btn" type="button" aria-label="Zoom out">&minus;</button>
+              <span id="queryZoomLabel" class="zoom-readout">1.0x</span>
+              <button id="queryZoomIn" class="zoom-btn" type="button" aria-label="Zoom in">+</button>
+              <button id="queryZoomReset" class="zoom-btn zoom-btn-reset" type="button">Reset</button>
             </div>
 
             <div class="card-footer">
@@ -153,6 +168,7 @@
               </div>
               <div class="footer-actions">
                 <button id="queryCropBtn" class="chip-btn hidden" type="button">Select Area</button>
+                <button id="queryChangeBtn" class="chip-btn hidden" type="button">Change file</button>
                 <button id="queryClearBtn" class="text-btn hidden" type="button">Clear</button>
               </div>
             </div>
@@ -341,6 +357,7 @@
   </div>
 
   <script src="./config.js"></script>
+  <script src="./viewer.js"></script>
   <script src="./script.js"></script>
 </body>
 </html>

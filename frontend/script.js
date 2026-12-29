@@ -15,8 +15,10 @@
     queryBbox: null,
     cropMode: { reference: false, query: false },
     ambiguous: { reference: false, query: false },
-    dragging: null,
+    verifyRequestId: 0,
   };
+
+  const viewers = {};
 
   const $ = (id) => document.getElementById(id);
 
@@ -81,7 +83,13 @@
       fileName: $(p + "FileName"),
       fileSize: $(p + "FileSize"),
       cropBtn: $(p + "CropBtn"),
+      changeBtn: $(p + "ChangeBtn"),
       clearBtn: $(p + "ClearBtn"),
+      zoomBar: $(p + "ZoomBar"),
+      zoomOut: $(p + "ZoomOut"),
+      zoomIn: $(p + "ZoomIn"),
+      zoomLabel: $(p + "ZoomLabel"),
+      zoomReset: $(p + "ZoomReset"),
     };
   }
 
@@ -145,6 +153,7 @@
     els.dropzone.classList.toggle("crop-mode", isCropping);
     els.cropBtn.classList.toggle("active", isCropping);
     els.cropBtn.classList.toggle("has-crop", !isCropping && Boolean(bbox));
+    if (viewers[slot]) viewers[slot].setCropMode(isCropping);
 
     if (isCropping) {
       els.cropBtn.textContent = "Drag on signature...";
@@ -225,6 +234,11 @@
         els.preview.src = data.preview_image;
         els.previewWrap.classList.remove("hidden");
         els.cropBtn.classList.remove("hidden");
+        els.zoomBar.classList.remove("hidden");
+        if (viewers[slot]) {
+          viewers[slot].reset();
+          viewers[slot].setHasPreview(true);
+        }
       }
     } catch (_e) {
       els.pdfMeta.textContent = formatFileSize(file.size) + " · Page 1 rendered at 180 DPI on verify";
@@ -244,10 +258,16 @@
       state.queryPreviewUrl = null;
     }
 
+    state.verifyRequestId += 1;
     if (isRef) state.refBbox = null;
     else state.queryBbox = null;
     state.cropMode[slot] = false;
     clearCandidateBoxes(slot);
+    if (viewers[slot]) {
+      viewers[slot].reset();
+      viewers[slot].setHasPreview(false);
+    }
+    els.zoomBar.classList.add("hidden");
 
     if (!file) {
       if (isRef) {
@@ -267,6 +287,7 @@
       els.fileName.textContent = "No file selected";
       els.fileSize.textContent = "";
       els.cropBtn.classList.add("hidden");
+      els.changeBtn.classList.add("hidden");
       els.clearBtn.classList.add("hidden");
       applySelectBoxUI(slot);
       return;
@@ -281,6 +302,7 @@
     els.placeholder.classList.add("hidden");
     els.fileName.textContent = file.name;
     els.fileSize.textContent = "(" + formatFileSize(file.size) + ")";
+    els.changeBtn.classList.remove("hidden");
     els.clearBtn.classList.remove("hidden");
 
     if (isPdfFile(file)) {
@@ -299,6 +321,10 @@
       els.preview.src = url;
       els.previewWrap.classList.remove("hidden");
       els.cropBtn.classList.remove("hidden");
+      els.zoomBar.classList.remove("hidden");
+      if (viewers[slot]) {
+        viewers[slot].setHasPreview(true);
+      }
     }
     applySelectBoxUI(slot);
   }
@@ -321,6 +347,7 @@
   }
 
   function swapDocuments() {
+    state.verifyRequestId += 1;
     const a = state.referenceFile;
     const b = state.queryFile;
     renderSlot("reference", b);
@@ -330,6 +357,7 @@
   }
 
   function resetAll() {
+    state.verifyRequestId += 1;
     renderSlot("reference", null);
     renderSlot("query", null);
     clearError();
@@ -407,13 +435,48 @@
   function bindSlotInteractions(slot) {
     const els = slotEls(slot);
 
+    viewers[slot] = window.createDocumentViewer({
+      dropzone: els.dropzone,
+      previewWrap: els.previewWrap,
+      img: els.preview,
+      onBoxChange: (box) => {
+        if (slot === "reference") state.refBbox = box;
+        else state.queryBbox = box;
+        applySelectBoxUI(slot);
+      },
+      onZoomChange: (z) => {
+        if (els.zoomLabel) els.zoomLabel.textContent = z.toFixed(1) + "x";
+      },
+      onCropDone: () => {
+        state.cropMode[slot] = false;
+        applySelectBoxUI(slot);
+      },
+    });
+
+    els.zoomIn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      viewers[slot].zoomBy(1.25);
+    });
+    els.zoomOut.addEventListener("click", (e) => {
+      e.stopPropagation();
+      viewers[slot].zoomBy(0.8);
+    });
+    els.zoomReset.addEventListener("click", (e) => {
+      e.stopPropagation();
+      viewers[slot].reset();
+    });
+
     els.dropzone.addEventListener("click", (e) => {
+      const currentFile = slot === "reference" ? state.referenceFile : state.queryFile;
+      if (currentFile) return; // Never open picker when a file is loaded
       if (state.cropMode[slot]) return;
       if (e.target.closest(".chip-btn") || e.target.closest(".candidate-box")) return;
       els.input.click();
     });
 
     els.dropzone.addEventListener("keydown", (e) => {
+      const currentFile = slot === "reference" ? state.referenceFile : state.queryFile;
+      if (currentFile) return; // Never open picker via Enter/Space on loaded preview
       if ((e.key === "Enter" || e.key === " ") && !state.cropMode[slot]) {
         e.preventDefault();
         els.input.click();
@@ -446,26 +509,14 @@
       if (fs && fs[0]) setFile(slot, fs[0]);
     });
 
-    // Interactive drag-to-crop rectangle on previewWrap
-    els.dropzone.addEventListener("pointerdown", (e) => {
-      if (!state.cropMode[slot]) return;
-      if (els.previewWrap.classList.contains("hidden")) return;
-      const rect = els.preview.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const sx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const sy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-      state.dragging = { slot, rect, sx, sy };
-      if (slot === "reference") state.refBbox = [sx, sy, sx, sy];
-      else state.queryBbox = [sx, sy, sx, sy];
-      applySelectBoxUI(slot);
-    });
-
     els.cropBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       toggleCropMode(slot);
+    });
+
+    els.changeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      els.input.click();
     });
 
     els.clearBtn.addEventListener("click", (e) => {
@@ -473,30 +524,6 @@
       clearFile(slot);
     });
   }
-
-  window.addEventListener("pointermove", (e) => {
-    if (!state.dragging) return;
-    const { slot, rect, sx, sy } = state.dragging;
-    const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const box = [Math.min(sx, cx), Math.min(sy, cy), Math.max(sx, cx), Math.max(sy, cy)];
-    if (slot === "reference") state.refBbox = box;
-    else state.queryBbox = box;
-    applySelectBoxUI(slot);
-  });
-
-  window.addEventListener("pointerup", () => {
-    if (!state.dragging) return;
-    const { slot } = state.dragging;
-    state.dragging = null;
-    const box = slot === "reference" ? state.refBbox : state.queryBbox;
-    if (!box || (box[2] - box[0]) < 0.005 || (box[3] - box[1]) < 0.005) {
-      if (slot === "reference") state.refBbox = null;
-      else state.queryBbox = null;
-    }
-    state.cropMode[slot] = false;
-    applySelectBoxUI(slot);
-  });
 
   function renderResults(d) {
     applyStatusBadge(d);
@@ -594,6 +621,10 @@
   async function verifySignatures() {
     if (!state.referenceFile || !state.queryFile) return;
 
+    const reqId = ++state.verifyRequestId;
+    const reqRef = state.referenceFile;
+    const reqQuery = state.queryFile;
+
     clearError();
     resultsSection.classList.add("hidden");
     loadingSection.classList.remove("hidden");
@@ -601,22 +632,38 @@
     verifyBtn.disabled = true;
 
     const fd = new FormData();
-    fd.append("reference_image", state.referenceFile);
-    fd.append("query_image", state.queryFile);
+    fd.append("reference_image", reqRef);
+    fd.append("query_image", reqQuery);
     if (state.refBbox) fd.append("ref_bbox", JSON.stringify(state.refBbox));
     if (state.queryBbox) fd.append("query_bbox", JSON.stringify(state.queryBbox));
 
     try {
       const r = await fetch(API_BASE + "/api/verify", { method: "POST", body: fd });
       const p = await r.json();
+      if (
+        reqId !== state.verifyRequestId ||
+        state.referenceFile !== reqRef ||
+        state.queryFile !== reqQuery
+      ) {
+        return; // Ignore stale response after file change/swap/reset
+      }
       if (!r.ok) throw new Error(p.detail || "Verification failed.");
       renderResults(p);
     } catch (err) {
+      if (
+        reqId !== state.verifyRequestId ||
+        state.referenceFile !== reqRef ||
+        state.queryFile !== reqQuery
+      ) {
+        return;
+      }
       setStepper("upload");
       showError(err.message || "Unable to complete signature verification.");
     } finally {
-      loadingSection.classList.add("hidden");
-      updateControls();
+      if (reqId === state.verifyRequestId) {
+        loadingSection.classList.add("hidden");
+        updateControls();
+      }
     }
   }
 

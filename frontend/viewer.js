@@ -1,83 +1,394 @@
-/* createViewer(container, img, onBox) -> {setCropMode, reset}
-   1x-10x wheel/pinch zoom, drag to pan, drag to crop in crop mode.
-   onBox receives [x0, y0, x1, y1] normalized to the image.
-   Give the container a fixed height; the image should be width:100%. */
-function createViewer(container, img, onBox) {
-  let k = 1, x = 0, y = 0, crop = false, start = null;
-  const pts = new Map();
-  const sel = document.createElement("div");
-  const stage = document.createElement("div");
-  Object.assign(container.style, { overflow: "hidden", position: "relative", touchAction: "none" });
-  Object.assign(stage.style, { position: "relative", transformOrigin: "0 0" });
-  Object.assign(sel.style, { position: "absolute", outline: "1px solid #e11d48",
-    boxShadow: "0 0 0 1px #fff", display: "none", pointerEvents: "none" });
-  stage.append(img, sel);
-  container.append(stage);
-  img.style.width = "100%";
-  img.style.display = "block";
-  img.draggable = false;
+/* Reusable 1x-10x document viewer with cursor-anchored zoom, clamped pan,
+ * touch pinch zoom, and normalized [0..1] crop selection.
+ *
+ * Uses previewWrap transform so the image, select box, and candidate layer
+ * move together while keeping borders/tags constant screen size via
+ * --viewer-zoom.
+ */
+(function () {
+  "use strict";
 
-  const draw = () => { stage.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
-  const local = e => {
-    const r = container.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
-  const norm = ([px, py]) => [
-    Math.min(1, Math.max(0, (px - x) / k / img.clientWidth)),
-    Math.min(1, Math.max(0, (py - y) / k / img.clientHeight))];
-  function zoom(f, [px, py]) {
-    const nk = Math.min(10, Math.max(1, k * f));
-    x = px - (px - x) * nk / k;
-    y = py - (py - y) * nk / k;
-    k = nk;
-    if (k === 1) x = y = 0;
-    draw();
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 10;
+  const MIN_CROP_SIZE = 0.005;
+  const PAN_THRESHOLD_PX = 4;
+
+  function clamp(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
   }
 
-  container.addEventListener("wheel", e => {
-    e.preventDefault();
-    zoom(Math.exp(-e.deltaY * 0.0015), local(e));
-  }, { passive: false });
+  function createDocumentViewer(opts) {
+    const dropzone = opts.dropzone;
+    const previewWrap = opts.previewWrap;
+    const img = opts.img;
+    const onBoxChange = opts.onBoxChange || function () {};
+    const onZoomChange = opts.onZoomChange || function () {};
+    const onCropDone = opts.onCropDone || function () {};
 
-  container.addEventListener("pointerdown", e => {
-    container.setPointerCapture(e.pointerId);
-    pts.set(e.pointerId, local(e));
-    start = crop && pts.size === 1 ? norm(local(e)) : null;
-  });
+    let scale = 1;
+    let tx = 0;
+    let ty = 0;
+    let cropMode = false;
+    let isDrawingCrop = false;
+    let cropStart = null;
+    let cropPointerId = null;
+    let currentBox = null;
 
-  container.addEventListener("pointermove", e => {
-    if (!pts.has(e.pointerId)) return;
-    const prev = pts.get(e.pointerId), cur = local(e);
-    if (pts.size === 2) {
-      const other = [...pts].find(([id]) => id !== e.pointerId)[1];
-      const d = p => Math.hypot(p[0] - other[0], p[1] - other[1]);
-      if (d(prev) > 0) zoom(d(cur) / d(prev), [(cur[0] + other[0]) / 2, (cur[1] + other[1]) / 2]);
-    } else if (start) {
-      const end = norm(cur);
-      const b = [Math.min(start[0], end[0]), Math.min(start[1], end[1]),
-                 Math.max(start[0], end[0]), Math.max(start[1], end[1])];
-      Object.assign(sel.style, { display: "block", left: b[0] * 100 + "%", top: b[1] * 100 + "%",
-        width: (b[2] - b[0]) * 100 + "%", height: (b[3] - b[1]) * 100 + "%" });
-      sel.box = b;
-    } else {
-      x += cur[0] - prev[0];
-      y += cur[1] - prev[1];
-      draw();
+    const activePointers = new Map();
+    let panPointerId = null;
+    let panStartClient = null;
+    let panStartTx = 0;
+    let panStartTy = 0;
+    let didPan = false;
+    let pinchLastDist = 0;
+    let suppressNextClick = false;
+    let hasPreview = false;
+
+    previewWrap.style.transformOrigin = "0 0";
+    previewWrap.style.setProperty("--viewer-zoom", "1");
+
+    function notifyZoom() {
+      onZoomChange(scale);
     }
-    pts.set(e.pointerId, cur);
-  });
 
-  const up = e => {
-    pts.delete(e.pointerId);
-    if (start && sel.box && sel.box[2] - sel.box[0] > 0.005) onBox(sel.box);
-    start = null;
-    sel.box = null;
-  };
-  container.addEventListener("pointerup", up);
-  container.addEventListener("pointercancel", up);
+    function applyTransform() {
+      previewWrap.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+      previewWrap.style.setProperty("--viewer-zoom", String(scale));
+    }
 
-  return {
-    setCropMode: on => { crop = on; container.style.cursor = on ? "crosshair" : "grab"; },
-    reset: () => { k = 1; x = y = 0; sel.style.display = "none"; draw(); }
-  };
-}
+    function getUnscaledSize() {
+      return {
+        w: previewWrap.offsetWidth || img.clientWidth || 1,
+        h: previewWrap.offsetHeight || img.clientHeight || 1,
+      };
+    }
+
+    function clampPan() {
+      if (scale <= 1.0001) {
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        return;
+      }
+      const dropRect = dropzone.getBoundingClientRect();
+      const wrapRect = previewWrap.getBoundingClientRect();
+      const baseLeft = wrapRect.left - dropRect.left - tx;
+      const baseTop = wrapRect.top - dropRect.top - ty;
+      const { w, h } = getUnscaledSize();
+      const sw = w * scale;
+      const sh = h * scale;
+      const vw = dropRect.width;
+      const vh = dropRect.height;
+
+      if (sw <= vw) {
+        tx = (vw - sw) / 2 - baseLeft;
+      } else {
+        const minTx = vw - sw - baseLeft;
+        const maxTx = -baseLeft;
+        tx = clamp(tx, minTx, maxTx);
+      }
+
+      if (sh <= vh) {
+        ty = (vh - sh) / 2 - baseTop;
+      } else {
+        const minTy = vh - sh - baseTop;
+        const maxTy = -baseTop;
+        ty = clamp(ty, minTy, maxTy);
+      }
+    }
+
+    function setZoom(targetScale, clientX, clientY) {
+      if (!hasPreview || isDrawingCrop) return;
+      const nextScale = clamp(targetScale, MIN_ZOOM, MAX_ZOOM);
+      if (Math.abs(nextScale - scale) < 1e-4) return;
+
+      const dropRect = dropzone.getBoundingClientRect();
+      const wrapRect = previewWrap.getBoundingClientRect();
+      const baseLeft = wrapRect.left - dropRect.left - tx;
+      const baseTop = wrapRect.top - dropRect.top - ty;
+
+      const anchorX =
+        typeof clientX === "number" ? clientX - dropRect.left : dropRect.width / 2;
+      const anchorY =
+        typeof clientY === "number" ? clientY - dropRect.top : dropRect.height / 2;
+
+      const localX = (anchorX - baseLeft - tx) / scale;
+      const localY = (anchorY - baseTop - ty) / scale;
+
+      scale = nextScale;
+      tx = anchorX - baseLeft - localX * scale;
+      ty = anchorY - baseTop - localY * scale;
+
+      clampPan();
+      applyTransform();
+      notifyZoom();
+    }
+
+    function zoomBy(factor, clientX, clientY) {
+      setZoom(scale * factor, clientX, clientY);
+    }
+
+    function reset() {
+      scale = 1;
+      tx = 0;
+      ty = 0;
+      isDrawingCrop = false;
+      cropStart = null;
+      cropPointerId = null;
+      panPointerId = null;
+      didPan = false;
+      pinchLastDist = 0;
+      currentBox = null;
+      dropzone.classList.remove("panning");
+      applyTransform();
+      notifyZoom();
+    }
+
+    function setCropMode(on) {
+      cropMode = Boolean(on);
+      if (!cropMode && isDrawingCrop) {
+        isDrawingCrop = false;
+        cropStart = null;
+        cropPointerId = null;
+        currentBox = null;
+        onBoxChange(null);
+      }
+    }
+
+    function setHasPreview(on) {
+      hasPreview = Boolean(on);
+      dropzone.classList.toggle("has-preview", hasPreview);
+      if (!hasPreview) {
+        reset();
+      } else {
+        clampPan();
+        applyTransform();
+        notifyZoom();
+      }
+    }
+
+    function clientToNorm(clientX, clientY) {
+      const r = img.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return [0, 0];
+      return [
+        clamp((clientX - r.left) / r.width, 0, 1),
+        clamp((clientY - r.top) / r.height, 0, 1),
+      ];
+    }
+
+    function pointerDistance() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+
+    function pointerMidpoint() {
+      const pts = Array.from(activePointers.values());
+      return {
+        x: (pts[0].x + pts[1].x) / 2,
+        y: (pts[0].y + pts[1].y) / 2,
+      };
+    }
+
+    function cancelAllInteractions() {
+      if (isDrawingCrop) {
+        isDrawingCrop = false;
+        cropStart = null;
+        cropPointerId = null;
+        currentBox = null;
+        onBoxChange(null);
+        onCropDone(null);
+      }
+      panPointerId = null;
+      panStartClient = null;
+      didPan = false;
+      pinchLastDist = 0;
+      dropzone.classList.remove("panning");
+    }
+
+    // Swallow the click event right after a pan so panning never clicks a candidate box
+    dropzone.addEventListener(
+      "click",
+      function (e) {
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true
+    );
+
+    dropzone.addEventListener(
+      "wheel",
+      function (e) {
+        if (!hasPreview) return;
+        e.preventDefault();
+        if (isDrawingCrop) return;
+        const factor = Math.exp(-e.deltaY * 0.0018);
+        zoomBy(factor, e.clientX, e.clientY);
+      },
+      { passive: false }
+    );
+
+    dropzone.addEventListener("pointerdown", function (e) {
+      if (!hasPreview) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      if (e.target.closest(".chip-btn")) return;
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two-finger touch pinch zoom (blocked while drawing a crop)
+      if (activePointers.size === 2) {
+        if (!isDrawingCrop) {
+          panPointerId = null;
+          didPan = false;
+          dropzone.classList.remove("panning");
+          pinchLastDist = pointerDistance();
+        }
+        return;
+      }
+
+      if (cropMode && activePointers.size === 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        isDrawingCrop = true;
+        cropPointerId = e.pointerId;
+        cropStart = clientToNorm(e.clientX, e.clientY);
+        currentBox = [cropStart[0], cropStart[1], cropStart[0], cropStart[1]];
+        onBoxChange(currentBox);
+        return;
+      }
+
+      // Do NOT call setPointerCapture so clicks on .candidate-box still fire cleanly
+      panPointerId = e.pointerId;
+      panStartClient = { x: e.clientX, y: e.clientY };
+      panStartTx = tx;
+      panStartTy = ty;
+      didPan = false;
+    });
+
+    window.addEventListener("pointermove", function (e) {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Pinch zoom
+      if (activePointers.size === 2) {
+        if (isDrawingCrop) return;
+        const dist = pointerDistance();
+        if (pinchLastDist > 0 && dist > 0) {
+          const mid = pointerMidpoint();
+          e.preventDefault();
+          zoomBy(dist / pinchLastDist, mid.x, mid.y);
+        }
+        pinchLastDist = dist;
+        return;
+      }
+
+      // Crop drag
+      if (isDrawingCrop && e.pointerId === cropPointerId && cropStart) {
+        e.preventDefault();
+        const end = clientToNorm(e.clientX, e.clientY);
+        currentBox = [
+          Math.min(cropStart[0], end[0]),
+          Math.min(cropStart[1], end[1]),
+          Math.max(cropStart[0], end[0]),
+          Math.max(cropStart[1], end[1]),
+        ];
+        onBoxChange(currentBox);
+        return;
+      }
+
+      // Pan drag
+      if (panPointerId === e.pointerId && panStartClient) {
+        const dx = e.clientX - panStartClient.x;
+        const dy = e.clientY - panStartClient.y;
+        if (!didPan && Math.hypot(dx, dy) > PAN_THRESHOLD_PX) {
+          didPan = true;
+          dropzone.classList.add("panning");
+        }
+        if (didPan) {
+          e.preventDefault();
+          tx = panStartTx + dx;
+          ty = panStartTy + dy;
+          clampPan();
+          applyTransform();
+        }
+      }
+    });
+
+    function handlePointerEnd(e, isCancel) {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.delete(e.pointerId);
+
+      if (activePointers.size < 2) {
+        pinchLastDist = 0;
+      }
+
+      if (isDrawingCrop && e.pointerId === cropPointerId) {
+        isDrawingCrop = false;
+        cropPointerId = null;
+        cropStart = null;
+        const finished =
+          !isCancel &&
+          currentBox &&
+          currentBox[2] - currentBox[0] >= MIN_CROP_SIZE &&
+          currentBox[3] - currentBox[1] >= MIN_CROP_SIZE
+            ? currentBox.slice()
+            : null;
+        currentBox = null;
+        suppressNextClick = true;
+        onBoxChange(finished);
+        onCropDone(finished);
+        return;
+      }
+
+      if (panPointerId === e.pointerId) {
+        const wasPanning = didPan;
+        panPointerId = null;
+        panStartClient = null;
+        didPan = false;
+        dropzone.classList.remove("panning");
+        if (wasPanning && !isCancel) {
+          suppressNextClick = true;
+          // Clear flag on next tick if no click event fires (e.g. released outside dropzone)
+          setTimeout(function () {
+            suppressNextClick = false;
+          }, 0);
+        }
+      }
+
+      if (isCancel && activePointers.size === 0) {
+        cancelAllInteractions();
+      }
+    }
+
+    window.addEventListener("pointerup", function (e) {
+      handlePointerEnd(e, false);
+    });
+
+    window.addEventListener("pointercancel", function (e) {
+      handlePointerEnd(e, true);
+    });
+
+    return {
+      setCropMode: setCropMode,
+      setHasPreview: setHasPreview,
+      zoomBy: zoomBy,
+      setZoom: setZoom,
+      reset: reset,
+      getZoom: function () {
+        return scale;
+      },
+      isDrawing: function () {
+        return isDrawingCrop;
+      },
+      clamp: function () {
+        clampPan();
+        applyTransform();
+      },
+    };
+  }
+
+  window.createDocumentViewer = createDocumentViewer;
+})();

@@ -471,6 +471,15 @@ body {
   pointer-events: none;
 }
 
+.dropzone.has-preview {
+  touch-action: none;
+  cursor: grab;
+}
+
+.dropzone.has-preview.panning {
+  cursor: grabbing;
+}
+
 .dropzone.crop-mode {
   cursor: crosshair;
   border-color: var(--navy);
@@ -483,11 +492,13 @@ body {
 
 .select-box {
   position: absolute;
-  border: 2px solid var(--navy);
+  border: 0;
   background: rgba(27, 42, 74, 0.16);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 0 0 calc(2px / var(--viewer-zoom, 1)) var(--navy),
+    0 0 0 calc(1px / var(--viewer-zoom, 1)) rgba(255, 255, 255, 0.85);
   pointer-events: none;
-  border-radius: 2px;
+  border-radius: calc(2px / var(--viewer-zoom, 1));
 }
 
 .dropzone.has-candidates .replace-overlay {
@@ -502,29 +513,37 @@ body {
 
 .candidate-box {
   position: absolute;
-  border: 2px solid #D97706;
+  border: 0;
   background: rgba(217, 119, 6, 0.14);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
-  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 calc(2px / var(--viewer-zoom, 1)) #D97706,
+    0 0 0 calc(1px / var(--viewer-zoom, 1)) rgba(255, 255, 255, 0.9);
+  border-radius: calc(2px / var(--viewer-zoom, 1));
   cursor: pointer;
   padding: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .candidate-box:hover {
-  border-color: var(--navy);
   background: rgba(27, 42, 74, 0.22);
+  box-shadow:
+    inset 0 0 0 calc(2px / var(--viewer-zoom, 1)) var(--navy),
+    0 0 0 calc(1px / var(--viewer-zoom, 1)) rgba(255, 255, 255, 0.95);
 }
 
 .candidate-box.selected {
-  border-color: #166534;
   background: rgba(22, 101, 52, 0.2);
+  box-shadow:
+    inset 0 0 0 calc(2px / var(--viewer-zoom, 1)) #166534,
+    0 0 0 calc(1px / var(--viewer-zoom, 1)) rgba(255, 255, 255, 0.9);
 }
 
 .candidate-tag {
   position: absolute;
-  top: -18px;
-  left: -2px;
+  top: calc(-18px / var(--viewer-zoom, 1));
+  left: calc(-2px / var(--viewer-zoom, 1));
+  transform: scale(calc(1 / var(--viewer-zoom, 1)));
+  transform-origin: top left;
   font-size: 0.62rem;
   font-weight: 700;
   line-height: 1;
@@ -538,6 +557,47 @@ body {
 
 .candidate-box:hover .candidate-tag {
   background: var(--navy);
+}
+
+.zoom-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.zoom-btn {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--navy);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.zoom-btn:hover {
+  border-color: var(--navy);
+  background: #FFFFFF;
+}
+
+.zoom-btn-reset {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.zoom-readout {
+  min-width: 40px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .footer-actions {
@@ -592,8 +652,9 @@ body {
   transition: opacity 0.18s ease;
 }
 
-.dropzone:hover .replace-overlay {
+.dropzone.dragover .replace-overlay {
   opacity: 1;
+  pointer-events: none;
 }
 
 .pdf-preview {
