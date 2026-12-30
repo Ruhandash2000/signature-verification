@@ -772,6 +772,28 @@
   verifyBtn.addEventListener("click", verifySignatures);
   printBtn.addEventListener("click", () => window.print());
 
+  // Theme Toggle (Light / Dark Mode)
+  const themeToggle = $("themeToggle");
+  function syncThemeUI() {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    if (themeToggle) {
+      themeToggle.setAttribute("aria-checked", isDark ? "true" : "false");
+    }
+  }
+  if (themeToggle) {
+    syncThemeUI();
+    themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("sv-theme", next);
+      } catch (_e) {
+        // Ignore storage errors in restricted browsing modes
+      }
+      syncThemeUI();
+    });
+  }
+
   loadStatus();
   updateControls();
 })();

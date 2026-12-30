@@ -180,6 +180,16 @@ async def serve_viewer_js() -> FileResponse:
     return _serve_frontend_file("viewer.js")
 
 
+@app.get("/logo-light.png", include_in_schema=False)
+async def serve_logo_light() -> FileResponse:
+    return _serve_frontend_file("logo-light.png")
+
+
+@app.get("/logo-dark.png", include_in_schema=False)
+async def serve_logo_dark() -> FileResponse:
+    return _serve_frontend_file("logo-dark.png")
+
+
 @app.get("/api/health")
 async def health_check() -> Dict[str, str]:
     """Basic health check endpoint for Render/Railway/uptime checks."""

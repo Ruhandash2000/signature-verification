@@ -82,6 +82,50 @@
   --container-max: 1152px; /* 144 * 8px */
 }
 
+/* Dark / Night Mode Tokens */
+[data-theme="dark"] {
+  --bg-page: #09090B;
+  --bg-subtle: #18181B;
+  --bg-surface: #121215;
+
+  --text-primary: #FAFAFA;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+
+  --border-hairline: rgba(250, 250, 250, 0.1);
+  --border-strong: rgba(250, 250, 250, 0.2);
+
+  --accent: #3B5998;
+  --accent-hover: #4A6CB3;
+  --accent-soft: rgba(59, 89, 152, 0.16);
+  --accent-ring: rgba(59, 89, 152, 0.35);
+
+  --match-fg: #4ADE80;
+  --match-bg: rgba(22, 101, 52, 0.22);
+  --match-border: rgba(74, 222, 128, 0.28);
+
+  --review-fg: #FBBF24;
+  --review-bg: rgba(146, 64, 14, 0.24);
+  --review-border: rgba(251, 191, 36, 0.28);
+
+  --mismatch-fg: #F87171;
+  --mismatch-bg: rgba(153, 27, 27, 0.24);
+  --mismatch-border: rgba(248, 113, 113, 0.28);
+
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 6px 16px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover:
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-cta:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 4px 14px rgba(59, 89, 152, 0.3);
+  --shadow-modal:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    0 24px 56px rgba(0, 0, 0, 0.6);
+}
+
 *,
 *::before,
 *::after {
@@ -131,6 +175,10 @@ body {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+[data-theme="dark"] .header-bar {
+  background-color: rgba(18, 18, 21, 0.92);
+}
+
 .header-inner {
   max-width: var(--container-max);
   margin: 0 auto;
@@ -148,19 +196,109 @@ body {
 }
 
 .brand-crest {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
-  background-color: var(--accent);
-  color: #FFFFFF;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
   display: grid;
   place-items: center;
+  overflow: hidden;
+  padding: 2px;
   flex-shrink: 0;
 }
 
-.brand-crest svg {
-  width: 20px;
-  height: 20px;
+.brand-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-logo-dark {
+  display: none;
+  filter: invert(1);
+}
+
+[data-theme="dark"] .brand-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .brand-logo-dark {
+  display: block;
+}
+
+/* On/Off Dark Mode Toggle Switch */
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 48px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    transform var(--dur-ui) var(--ease-ui),
+    background-color var(--dur-ui) var(--ease-ui),
+    border-color var(--dur-ui) var(--ease-ui);
+}
+
+.theme-switch:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.theme-switch:active {
+  transform: scale(0.96);
+}
+
+.theme-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.theme-switch-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+
+.theme-switch-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.theme-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--accent);
+  transition: transform var(--dur-ui) var(--ease-ui), background-color var(--dur-ui) var(--ease-ui);
+}
+
+[data-theme="dark"] .theme-switch-thumb {
+  transform: translateX(24px);
+}
+
+[data-theme="dark"] .theme-icon-moon {
+  color: #FFFFFF;
+}
+
+html:not([data-theme="dark"]) .theme-icon-sun {
+  color: #FFFFFF;
 }
 
 .app-title {
@@ -1255,8 +1393,19 @@ body {
   cursor: zoom-in;
 }
 
+/* Keep binary signature views white-backed for readability in both light & dark modes */
 .stage-binary {
-  background-color: var(--bg-surface);
+  background-color: #FFFFFF;
+}
+
+[data-theme="dark"] .btn-primary:disabled {
+  background-color: #27272A;
+  border-color: #27272A;
+  color: #71717A;
+}
+
+[data-theme="dark"] .lightbox-backdrop {
+  background-color: rgba(0, 0, 0, 0.72);
 }
 
 .compare-stage img {
