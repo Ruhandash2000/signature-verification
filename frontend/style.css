@@ -1010,7 +1010,8 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   height: 15px;
 }
 
-.btn-outline-sm {
+.btn-outline-sm,
+.btn-primary-sm {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1026,17 +1027,26 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   transition: transform var(--dur-ui) var(--ease-ui), opacity var(--dur-ui) var(--ease-ui);
 }
 
-.btn-outline-sm svg {
+.btn-primary-sm {
+  border-color: var(--ink);
+  background-color: var(--ink);
+  color: var(--paper);
+}
+
+.btn-outline-sm svg,
+.btn-primary-sm svg {
   width: 15px;
   height: 15px;
 }
 
-.btn-outline-sm:hover {
+.btn-outline-sm:hover,
+.btn-primary-sm:hover {
   transform: translateY(-1px);
-  opacity: 0.8;
+  opacity: 0.86;
 }
 
-.btn-outline-sm:active {
+.btn-outline-sm:active,
+.btn-primary-sm:active {
   transform: scale(0.98);
 }
 
@@ -1196,6 +1206,10 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 
 .report-actions {
   margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .score-header {
@@ -1730,6 +1744,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   .chip-btn,
   .text-btn,
   .btn-outline-sm,
+  .btn-primary-sm,
   .btn-primary,
   .btn-secondary,
   .btn-ghost,

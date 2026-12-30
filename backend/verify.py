@@ -523,6 +523,11 @@ class SignatureVerifier:
 
         # Branch 1: No valid detected signature on one or both documents (Step 1 rule)
         if ref_choice is None or query_choice is None:
+            missing_docs: list[str] = []
+            if ref_choice is None:
+                missing_docs.append("reference")
+            if query_choice is None:
+                missing_docs.append("query")
             ref_det = ref_choice if ref_choice is not None else ref_candidates[0]
             query_det = query_choice if query_choice is not None else query_candidates[0]
             ref_clean = preprocess_signature(ref_det["crop"], target_size=TARGET_SIZE)
@@ -536,6 +541,7 @@ class SignatureVerifier:
             return {
                 "verdict": "MANUAL REVIEW",
                 "message": "no signature found",
+                "missing_documents": missing_docs,
                 "selection_required": False,
                 "similarity_percent": None,
                 "euclidean_distance": None,

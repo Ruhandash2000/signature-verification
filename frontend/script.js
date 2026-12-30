@@ -15,6 +15,8 @@
     queryBbox: null,
     cropMode: { reference: false, query: false },
     ambiguous: { reference: false, query: false },
+    pendingFixSlot: null,
+    missingDocs: [],
     verifyRequestId: 0,
   };
 
@@ -40,6 +42,7 @@
   const errorBanner = $("errorBanner");
   const loadingSection = $("loadingSection");
   const resultsSection = $("resultsSection");
+  const manualFixBtn = $("manualFixBtn");
   const printBtn = $("printBtn");
   const summaryCard = $("summaryCard");
   const verdictBadge = $("verdictBadge");
@@ -400,18 +403,24 @@
       return;
     }
     clearError();
+    state.pendingFixSlot = null;
+    state.missingDocs = [];
     renderSlot(slot, file);
     if (resultsSection.classList.contains("hidden")) setStepper("upload");
     updateControls();
   }
 
   function clearFile(slot) {
+    state.pendingFixSlot = null;
+    state.missingDocs = [];
     renderSlot(slot, null);
     updateControls();
   }
 
   function swapDocuments() {
     state.verifyRequestId += 1;
+    state.pendingFixSlot = null;
+    state.missingDocs = [];
     const a = state.referenceFile;
     const b = state.queryFile;
     renderSlot("reference", b);
@@ -422,6 +431,8 @@
 
   function resetAll() {
     state.verifyRequestId += 1;
+    state.pendingFixSlot = null;
+    state.missingDocs = [];
     renderSlot("reference", null);
     renderSlot("query", null);
     clearError();
@@ -517,6 +528,22 @@
       onCropDone: () => {
         state.cropMode[slot] = false;
         applySelectBoxUI(slot);
+        if (state.pendingFixSlot === slot) {
+          state.pendingFixSlot = null;
+          const drawnBox = slot === "reference" ? state.refBbox : state.queryBbox;
+          if (drawnBox) {
+            const otherSlot = slot === "reference" ? "query" : "reference";
+            const otherBox = otherSlot === "reference" ? state.refBbox : state.queryBbox;
+            if (state.missingDocs.includes(otherSlot) && !otherBox) {
+              state.pendingFixSlot = otherSlot;
+              const otherEls = slotEls(otherSlot);
+              otherEls.card.scrollIntoView({ behavior: "smooth", block: "center" });
+              if (!state.cropMode[otherSlot]) toggleCropMode(otherSlot);
+            } else if (state.referenceFile && state.queryFile) {
+              verifySignatures();
+            }
+          }
+        }
       },
     });
 
@@ -631,6 +658,36 @@
 
     if (hasScore && d.message) {
       verdictNote.textContent = d.message;
+    }
+
+    let missingDocs = [];
+    if (Array.isArray(d.missing_documents)) {
+      missingDocs = d.missing_documents.filter((s) => s === "reference" || s === "query");
+    } else if (!hasScore && !d.selection_required) {
+      if (d.reference && d.reference.fallback_used) missingDocs.push("reference");
+      if (d.query && d.query.fallback_used) missingDocs.push("query");
+    }
+    state.missingDocs = missingDocs;
+
+    if (!hasScore && !d.selection_required && missingDocs.length > 0 && manualFixBtn) {
+      const targetSlot = missingDocs.includes("reference") ? "reference" : "query";
+      if (missingDocs.length === 2) {
+        verdictNote.textContent =
+          "No signature found automatically on either document — select the signature area on both documents to compare.";
+      } else if (targetSlot === "reference") {
+        verdictNote.textContent =
+          "No signature found automatically on ID Card — select the signature area to compute the similarity score.";
+      } else {
+        verdictNote.textContent =
+          "No signature found automatically on Application — select the signature area to compute the similarity score.";
+      }
+      manualFixBtn.dataset.slot = targetSlot;
+      manualFixBtn.textContent =
+        targetSlot === "reference" ? "Select Signature on ID Card" : "Select Signature on Application";
+      manualFixBtn.classList.remove("hidden");
+    } else if (manualFixBtn) {
+      manualFixBtn.classList.add("hidden");
+      delete manualFixBtn.dataset.slot;
     }
 
     clearCandidateBoxes("reference");
@@ -799,6 +856,17 @@
   swapBtn.addEventListener("click", swapDocuments);
   resetBtn.addEventListener("click", resetAll);
   verifyBtn.addEventListener("click", verifySignatures);
+  if (manualFixBtn) {
+    manualFixBtn.addEventListener("click", () => {
+      const slot = manualFixBtn.dataset.slot || "reference";
+      state.pendingFixSlot = slot;
+      const els = slotEls(slot);
+      els.card.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!state.cropMode[slot]) {
+        toggleCropMode(slot);
+      }
+    });
+  }
   printBtn.addEventListener("click", () => window.print());
 
   // Theme Toggle (Light / Dark Mode)
