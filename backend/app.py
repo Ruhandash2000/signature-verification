@@ -8,8 +8,10 @@ Supports both:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import weakref
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -36,17 +38,67 @@ app = FastAPI(
     version="1.1.0",
 )
 
-# Configure CORS for Cloudflare Pages / custom domains
-_cors_raw = os.environ.get("CORS_ORIGINS", "*").strip()
-_allowed_origins = ["*"] if _cors_raw == "*" else [o.strip() for o in _cors_raw.split(",") if o.strip()]
+# Restrict CORS to Cloudflare Pages and local dev by default (override via CORS_ORIGINS env var)
+_DEFAULT_CORS_ORIGINS = ["https://signature-verification.pages.dev"]
+_DEFAULT_CORS_ORIGIN_REGEX = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+_cors_raw = os.environ.get("CORS_ORIGINS", "").strip()
+if _cors_raw:
+    _allowed_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
+    _allowed_origin_regex: Optional[str] = None
+else:
+    _allowed_origins = _DEFAULT_CORS_ORIGINS
+    _allowed_origin_regex = _DEFAULT_CORS_ORIGIN_REGEX
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=_allowed_origin_regex,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Per-file upload cap (default 10 MB) to stay safely within Render Free 512 MB RAM
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
+_UPLOAD_CHUNK_SIZE = 65536
+
+# Ensure only one verification runs at a time per event loop
+_verify_semaphores: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _get_verify_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _verify_semaphores.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(1)
+        _verify_semaphores[loop] = sem
+    return sem
+
+
+async def _read_upload_limited(
+    upload: UploadFile,
+    field_name: str,
+    max_bytes: int = MAX_UPLOAD_BYTES,
+) -> bytes:
+    """Stream an upload in chunks and reject immediately with HTTP 413 if oversized."""
+    buf = bytearray()
+    max_mb = max(1, max_bytes // (1024 * 1024))
+    while True:
+        chunk = await upload.read(_UPLOAD_CHUNK_SIZE)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file '{field_name}' exceeds the {max_mb} MB limit.",
+            )
+    if not buf:
+        raise HTTPException(status_code=400, detail=f"Uploaded file '{field_name}' is empty.")
+    return bytes(buf)
 
 verifier = SignatureVerifier()
 supabase_logger = SupabaseLogger()
@@ -157,21 +209,24 @@ def _parse_bbox(raw: Optional[str]) -> Optional[List[float]]:
     return None
 
 
-@app.post("/api/preview")
-async def preview_document(
-    file: UploadFile = File(...),
-    box: Optional[str] = Form(default=None),
+def _run_preview_sync(
+    raw: bytes,
+    filename: Optional[str],
+    content_type: Optional[str],
+    parsed_box: Optional[List[float]],
 ) -> Dict[str, Any]:
-    """Render page 1 of a PDF (or resize an image) into a fast JPEG preview data URI.
-
-    When optional normalized `box` ('[x0, y0, x1, y1]') is supplied, re-renders
-    ONLY that region from the original file (capped at ~1.5x native scan DPI
-    for PDFs) so zoomed PDF previews stay sharp without loading a full high-DPI page.
-    """
-    raw = await file.read()
-    parsed_box = _parse_bbox(box)
     if parsed_box is not None:
-        crop, _ = _crop_upload_region(file, raw, parsed_box, "file")
+        try:
+            crop, _ = crop_region_from_document_bytes(
+                raw,
+                norm_bbox=parsed_box,
+                filename=filename,
+                content_type=content_type,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"file: {exc}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         return {
             "preview_image": encode_image_base64(crop, ".jpg"),
             "width": int(crop.shape[1]),
@@ -179,7 +234,18 @@ async def preview_document(
             "box": parsed_box,
         }
 
-    img = _decode_upload(file, raw, "file")
+    try:
+        img = decode_document_bytes(
+            raw,
+            filename=filename,
+            content_type=content_type,
+            pdf_dpi=180,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"file: {exc}") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
     h, w = img.shape[:2]
     max_side = 900
     if max(h, w) > max_side:
@@ -198,46 +264,66 @@ async def preview_document(
     }
 
 
-@app.post("/api/verify")
-async def verify_signatures(
-    reference_image: UploadFile = File(...),
-    query_image: UploadFile = File(...),
-    ref_bbox: Optional[str] = Form(default=None),
-    query_bbox: Optional[str] = Form(default=None),
+def _run_verify_sync(
+    ref_bytes: bytes,
+    ref_filename: Optional[str],
+    ref_content_type: Optional[str],
+    query_bytes: bytes,
+    query_filename: Optional[str],
+    query_content_type: Optional[str],
+    parsed_ref_bbox: Optional[List[float]],
+    parsed_query_bbox: Optional[List[float]],
 ) -> Dict[str, Any]:
-    """Detect, clean, and compare signatures from two uploaded document files (image or PDF)."""
-    ref_bytes = await reference_image.read()
-    query_bytes = await query_image.read()
-
-    parsed_ref_bbox = _parse_bbox(ref_bbox)
-    parsed_query_bbox = _parse_bbox(query_bbox)
     use_locate = os.environ.get("DETECTOR", "").strip().lower() == "locate"
-
-    ref_is_pdf = is_pdf_bytes(ref_bytes, filename=reference_image.filename, content_type=reference_image.content_type)
-    query_is_pdf = is_pdf_bytes(query_bytes, filename=query_image.filename, content_type=query_image.content_type)
+    ref_is_pdf = is_pdf_bytes(ref_bytes, filename=ref_filename, content_type=ref_content_type)
+    query_is_pdf = is_pdf_bytes(query_bytes, filename=query_filename, content_type=query_content_type)
 
     if parsed_ref_bbox is not None:
-        ref_manual_crop = _crop_upload_region(reference_image, ref_bytes, parsed_ref_bbox, "reference_image")
+        try:
+            ref_manual_crop = crop_region_from_document_bytes(
+                ref_bytes, norm_bbox=parsed_ref_bbox, filename=ref_filename, content_type=ref_content_type
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"reference_image: {exc}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         ref_img = None
     elif use_locate:
-        if not ref_bytes:
-            raise HTTPException(status_code=400, detail="Uploaded file 'reference_image' is empty.")
         ref_img = None
         ref_manual_crop = None
     else:
-        ref_img = _decode_upload(reference_image, ref_bytes, "reference_image")
+        try:
+            ref_img = decode_document_bytes(
+                ref_bytes, filename=ref_filename, content_type=ref_content_type, pdf_dpi=180
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"reference_image: {exc}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         ref_manual_crop = None
 
     if parsed_query_bbox is not None:
-        query_manual_crop = _crop_upload_region(query_image, query_bytes, parsed_query_bbox, "query_image")
+        try:
+            query_manual_crop = crop_region_from_document_bytes(
+                query_bytes, norm_bbox=parsed_query_bbox, filename=query_filename, content_type=query_content_type
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"query_image: {exc}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         query_img = None
     elif use_locate:
-        if not query_bytes:
-            raise HTTPException(status_code=400, detail="Uploaded file 'query_image' is empty.")
         query_img = None
         query_manual_crop = None
     else:
-        query_img = _decode_upload(query_image, query_bytes, "query_image")
+        try:
+            query_img = decode_document_bytes(
+                query_bytes, filename=query_filename, content_type=query_content_type, pdf_dpi=180
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"query_image: {exc}") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         query_manual_crop = None
 
     try:
@@ -258,10 +344,60 @@ async def verify_signatures(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Verification failed: {exc}") from exc
 
-    # Optional non-blocking Supabase audit log
+    # Optional non-blocking Supabase audit log (runs inside worker thread)
     result["logged_to_supabase"] = supabase_logger.log_verification(
         result,
-        reference_filename=reference_image.filename,
-        query_filename=query_image.filename,
+        reference_filename=ref_filename,
+        query_filename=query_filename,
     )
     return result
+
+
+@app.post("/api/preview")
+async def preview_document(
+    file: UploadFile = File(...),
+    box: Optional[str] = Form(default=None),
+) -> Dict[str, Any]:
+    """Render page 1 of a PDF (or resize an image) into a fast JPEG preview data URI.
+
+    When optional normalized `box` ('[x0, y0, x1, y1]') is supplied, re-renders
+    ONLY that region from the original file (capped at ~1.5x native scan DPI
+    for PDFs) so zoomed PDF previews stay sharp without loading a full high-DPI page.
+    """
+    raw = await _read_upload_limited(file, "file")
+    parsed_box = _parse_bbox(box)
+    return await asyncio.to_thread(
+        _run_preview_sync,
+        raw,
+        file.filename,
+        file.content_type,
+        parsed_box,
+    )
+
+
+@app.post("/api/verify")
+async def verify_signatures(
+    reference_image: UploadFile = File(...),
+    query_image: UploadFile = File(...),
+    ref_bbox: Optional[str] = Form(default=None),
+    query_bbox: Optional[str] = Form(default=None),
+) -> Dict[str, Any]:
+    """Detect, clean, and compare signatures from two uploaded document files (image or PDF)."""
+    ref_bytes = await _read_upload_limited(reference_image, "reference_image")
+    query_bytes = await _read_upload_limited(query_image, "query_image")
+
+    parsed_ref_bbox = _parse_bbox(ref_bbox)
+    parsed_query_bbox = _parse_bbox(query_bbox)
+
+    async with _get_verify_semaphore():
+        return await asyncio.to_thread(
+            _run_verify_sync,
+            ref_bytes,
+            reference_image.filename,
+            reference_image.content_type,
+            query_bytes,
+            query_image.filename,
+            query_image.content_type,
+            parsed_ref_bbox,
+            parsed_query_bbox,
+        )
