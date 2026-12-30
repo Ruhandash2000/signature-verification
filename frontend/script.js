@@ -680,6 +680,35 @@
       (typeof d.threshold_used === "number" ? d.threshold_used.toFixed(4) : "--");
     metricTime.textContent = Number(d.processing_time_ms || 0).toFixed(2) + " ms";
 
+    // Populate Print-Only A4 Report Header metadata
+    const printReportId = $("printReportId");
+    const printReportDate = $("printReportDate");
+    const printRefFile = $("printRefFile");
+    const printQueryFile = $("printQueryFile");
+    const now = new Date();
+    if (printReportId) {
+      const y = String(now.getFullYear());
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      const suffix = Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, "0");
+      printReportId.textContent = "SV-" + y + m + day + "-" + suffix;
+    }
+    if (printReportDate) {
+      printReportDate.textContent = now.toLocaleString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    if (printRefFile) {
+      printRefFile.textContent = (state.referenceFile && state.referenceFile.name) || "--";
+    }
+    if (printQueryFile) {
+      printQueryFile.textContent = (state.queryFile && state.queryFile.name) || "--";
+    }
+
     resultsSection.classList.remove("hidden");
     resetBtn.classList.remove("hidden");
     resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });

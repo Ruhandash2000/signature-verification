@@ -283,6 +283,41 @@
 
       <!-- Verification Results Panel -->
       <section id="resultsSection" class="results-panel hidden" aria-live="polite">
+        <!-- Print-Only A4 Report Header -->
+        <header id="printReportHeader" class="print-only print-report-header">
+          <div class="print-header-top">
+            <div class="print-brand">
+              <div class="print-logo-box">
+                <img src="./logo-light.png" alt="Signature Verification monogram" class="print-logo" />
+              </div>
+              <div>
+                <h1 class="print-title">Signature Verification <em>Report</em></h1>
+                <p class="print-subtitle">Local Document Authorization</p>
+              </div>
+            </div>
+            <div class="print-meta-col">
+              <div class="print-meta-row">
+                <span class="print-meta-key">Report ID</span>
+                <span id="printReportId" class="print-meta-val">--</span>
+              </div>
+              <div class="print-meta-row">
+                <span class="print-meta-key">Generated</span>
+                <span id="printReportDate" class="print-meta-val">--</span>
+              </div>
+            </div>
+          </div>
+          <div class="print-files-strip">
+            <div class="print-file-cell">
+              <span class="print-meta-key">01 &middot; Reference Document</span>
+              <span id="printRefFile" class="print-file-name">--</span>
+            </div>
+            <div class="print-file-cell">
+              <span class="print-meta-key">02 &middot; Target Document</span>
+              <span id="printQueryFile" class="print-file-name">--</span>
+            </div>
+          </div>
+        </header>
+
         <!-- Editorial Verdict & Score Banner -->
         <div class="summary-card surface-card" id="summaryCard">
           <div class="verdict-column">
@@ -329,7 +364,7 @@
           <div class="block-header">
             <div>
               <h3 class="block-title">Extracted &amp; Normalized <em>Specimens</em></h3>
-              <span class="block-subtitle">Original crops paired with 150&times;220 binary views &mdash; select any specimen to inspect</span>
+              <span class="block-subtitle">Original crops paired with 150&times;220 binary views<span class="no-print"> &mdash; select any specimen to inspect</span></span>
             </div>
           </div>
 
@@ -445,6 +480,44 @@
             </tbody>
           </table>
         </div>
+
+        <!-- Print-Only Examiner Sign-Off Form -->
+        <section id="printExaminerForm" class="print-only print-examiner-form" aria-label="Examiner Review and Authorization">
+          <div class="print-form-head">
+            <h3 class="print-form-title">Examiner Review &amp; <em>Authorization</em></h3>
+            <span class="print-form-eyebrow">Official Sign-Off Form</span>
+          </div>
+
+          <div class="print-decision-row">
+            <span class="print-decision-item"><span class="print-checkbox"></span>Approved (Match)</span>
+            <span class="print-decision-item"><span class="print-checkbox"></span>Manual Review</span>
+            <span class="print-decision-item"><span class="print-checkbox"></span>Rejected (Mismatch)</span>
+          </div>
+
+          <div class="print-fields-grid">
+            <div class="print-field">
+              <span class="print-field-line"></span>
+              <span class="print-field-label">Examiner Name &amp; ID</span>
+            </div>
+            <div class="print-field">
+              <span class="print-field-line"></span>
+              <span class="print-field-label">Date</span>
+            </div>
+            <div class="print-field">
+              <span class="print-field-line print-field-sig"></span>
+              <span class="print-field-label">Authorized Signature</span>
+            </div>
+            <div class="print-field">
+              <span class="print-field-line print-field-sig"></span>
+              <span class="print-field-label">Remarks / Reference Note</span>
+            </div>
+          </div>
+
+          <div class="print-policy-footer">
+            <span>Decision Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
+            <span>Signature Verification &middot; Self-Hosted Report</span>
+          </div>
+        </section>
       </section>
     </main>
 
