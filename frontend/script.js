@@ -774,10 +774,14 @@
 
   // Theme Toggle (Light / Dark Mode)
   const themeToggle = $("themeToggle");
+  const faviconLink = document.querySelector('link[rel="icon"]');
   function syncThemeUI() {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     if (themeToggle) {
       themeToggle.setAttribute("aria-checked", isDark ? "true" : "false");
+    }
+    if (faviconLink) {
+      faviconLink.setAttribute("href", isDark ? "./logo-dark.png" : "./logo-light.png");
     }
   }
   if (themeToggle) {
