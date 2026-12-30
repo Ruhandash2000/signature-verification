@@ -450,8 +450,35 @@
 
     <footer class="footer-bar">
       <div class="footer-inner">
-        <span>Signature Verification &middot; <span id="footerDate"></span></span>
-        <span>Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
+        <div class="footer-grid">
+          <div class="footer-brand-col">
+            <a href="#" class="footer-brand">Signature Verification</a>
+            <p class="footer-tagline">Local Document Authorization</p>
+          </div>
+
+          <div class="footer-col">
+            <span class="footer-heading">Navigation</span>
+            <ul class="footer-links">
+              <li><a href="#">Overview</a></li>
+              <li><a href="#workbench">Workspace</a></li>
+              <li><a href="#refCard">Upload Documents</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <span class="footer-heading">Decision Policy</span>
+            <ul class="footer-policy">
+              <li><span class="policy-range">&ge; 75%</span><span>Matched</span></li>
+              <li><span class="policy-range">50&ndash;74.9%</span><span>Manual Review</span></li>
+              <li><span class="policy-range">&lt; 50%</span><span>Mismatched</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>&copy; <span id="footerYear">2026</span> Signature Verification</span>
+          <span id="footerDate"></span>
+        </div>
       </div>
     </footer>
   </div>

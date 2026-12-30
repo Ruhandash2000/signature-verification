@@ -1433,17 +1433,98 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean Dated Footer */
+/* Editorial Landing Footer */
 .footer-bar {
   margin-top: auto;
-  background-color: var(--paper);
+  background-color: var(--surface);
   border-top: 1px solid var(--line);
 }
 
 .footer-inner {
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: 18px 24px;
+  padding: 48px 24px 28px;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1.2fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.footer-brand {
+  display: inline-block;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 400;
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1.1;
+}
+
+.footer-tagline {
+  margin: 6px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.footer-heading {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.footer-links,
+.footer-policy {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.footer-links a {
+  color: var(--ink);
+  text-decoration: none;
+  transition: opacity var(--dur-ui) var(--ease-ui);
+}
+
+.footer-links a:hover {
+  opacity: 0.65;
+}
+
+.footer-policy li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 240px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.footer-policy li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.policy-range {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.footer-bottom {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1606,9 +1687,24 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   }
 
   .footer-inner {
+    padding: 36px 16px 24px;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .footer-policy li {
+    max-width: none;
+  }
+
+  .footer-bottom {
     flex-direction: column;
     align-items: flex-start;
-    padding: 16px;
+    gap: 6px;
+    margin-top: 24px;
+    padding-top: 16px;
   }
 
   .metrics-table th {
