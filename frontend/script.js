@@ -788,13 +788,22 @@
     syncThemeUI();
     themeToggle.addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      try {
-        localStorage.setItem("sv-theme", next);
-      } catch (_e) {
-        // Ignore storage errors in restricted browsing modes
+      const applyTheme = () => {
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("sv-theme", next);
+        } catch (_e) {
+          // Ignore storage errors in restricted browsing modes
+        }
+        syncThemeUI();
+      };
+      const prefersReduced =
+        window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (typeof document.startViewTransition === "function" && !prefersReduced) {
+        document.startViewTransition(applyTheme);
+      } else {
+        applyTheme();
       }
-      syncThemeUI();
     });
   }
 

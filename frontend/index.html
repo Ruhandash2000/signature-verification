@@ -18,83 +18,85 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Minimalist Hairline Header -->
+    <!-- Slim Opaque Monochrome Editorial Header -->
     <header class="header-bar">
       <div class="header-inner">
         <div class="brand-group">
           <div class="brand-crest">
-            <img src="./logo-light.png" alt="Signature Verification logo" class="brand-logo brand-logo-light" />
-            <img src="./logo-dark.png" alt="Signature Verification logo" class="brand-logo brand-logo-dark" />
+            <img src="./logo-light.png" alt="Signature Verification monogram" class="brand-logo brand-logo-light" />
+            <img src="./logo-dark.png" alt="Signature Verification monogram" class="brand-logo brand-logo-dark" />
           </div>
           <div class="header-title-group">
-            <h1 class="app-title">Signature Verification Workbench</h1>
-            <p class="app-subtitle">Local Document Authentication &amp; Signature Comparison</p>
+            <h1 class="app-title">Signature <em>Verification</em> Workbench</h1>
+            <p class="app-subtitle">Local document authentication &amp; specimen comparison</p>
           </div>
         </div>
 
         <div class="header-status-cluster">
           <div class="status-pill-row">
-            <span class="status-caption">Active Engine</span>
             <span id="statusBadge" class="status-badge status-loading">
               <span class="status-dot" aria-hidden="true"></span>
               <span id="statusText">Checking engine...</span>
             </span>
-          </div>
-          <div class="meta-pills">
-            <span id="detectorPill" class="meta-pill">Detector: --</span>
-            <span class="meta-pill meta-pill-local">Offline Local</span>
-            <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle night mode" title="Toggle Day / Night mode">
               <span class="theme-switch-icon theme-icon-sun" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="4" />
                   <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
                 </svg>
               </span>
               <span class="theme-switch-thumb" aria-hidden="true"></span>
               <span class="theme-switch-icon theme-icon-moon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                 </svg>
               </span>
             </button>
+          </div>
+          <div class="meta-pills">
+            <span id="detectorPill" class="meta-pill">Detector: --</span>
+            <span class="meta-pill">Offline Local</span>
           </div>
         </div>
       </div>
     </header>
 
     <main class="workspace">
-      <!-- 3-Step Workflow Stepper -->
+      <!-- Numbered Editorial Index Stepper -->
       <nav class="stepper" aria-label="Verification workflow progress">
         <div class="step-item step-active" id="step1">
-          <span class="step-num">1</span>
-          <span class="step-label">Upload Documents</span>
+          <span class="step-num">01</span>
+          <span class="step-label">Upload</span>
         </div>
         <div class="step-connector" aria-hidden="true"></div>
         <div class="step-item" id="step2">
-          <span class="step-num">2</span>
+          <span class="step-num">02</span>
           <span class="step-label">Detect &amp; Normalize</span>
         </div>
         <div class="step-connector" aria-hidden="true"></div>
         <div class="step-item" id="step3">
-          <span class="step-num">3</span>
+          <span class="step-num">03</span>
           <span class="step-label">Siamese Comparison</span>
         </div>
       </nav>
 
-      <!-- Input Section: Two Side-by-Side Document Panels -->
+      <!-- Input Section: Two Side-by-Side Editorial Document Panels -->
       <section class="input-section" aria-label="Document Upload">
         <div class="upload-grid">
           <!-- Panel 1: Reference Document -->
           <article class="upload-card surface-card" id="refCard">
             <div class="card-header">
               <div class="card-header-left">
-                <span class="panel-tag">01 &middot; Reference Document</span>
-                <h2 class="card-title">ID Card / Reference Document</h2>
+                <span class="panel-index">01</span>
+                <div class="card-heading-copy">
+                  <span class="panel-tag">Reference Document</span>
+                  <h2 class="card-title">ID Card / Reference</h2>
+                </div>
               </div>
               <span id="refReadyPill" class="ready-pill hidden">Ready</span>
             </div>
@@ -103,7 +105,7 @@
               <input id="refInput" type="file" accept="image/*,.pdf" hidden />
               <div id="refPlaceholder" class="dropzone-placeholder">
                 <div class="drop-icon-wrap" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -120,7 +122,7 @@
               </div>
               <div id="refPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
                   </svg>
@@ -167,8 +169,11 @@
           <article class="upload-card surface-card" id="queryCard">
             <div class="card-header">
               <div class="card-header-left">
-                <span class="panel-tag">02 &middot; Target Document</span>
-                <h2 class="card-title">Application / Notebook Page</h2>
+                <span class="panel-index">02</span>
+                <div class="card-heading-copy">
+                  <span class="panel-tag">Target Document</span>
+                  <h2 class="card-title">Application / Notebook</h2>
+                </div>
               </div>
               <span id="queryReadyPill" class="ready-pill hidden">Ready</span>
             </div>
@@ -177,7 +182,7 @@
               <input id="queryInput" type="file" accept="image/*,.pdf" hidden />
               <div id="queryPlaceholder" class="dropzone-placeholder">
                 <div class="drop-icon-wrap" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -194,7 +199,7 @@
               </div>
               <div id="queryPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
                   </svg>
@@ -242,7 +247,7 @@
         <div class="action-area">
           <div class="action-bar">
             <button id="swapBtn" class="btn-ghost hidden" type="button" title="Swap reference and target documents">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="17 1 21 5 17 9" />
                 <path d="M3 11V9a4 4 0 0 1 4-4h14" />
                 <polyline points="7 23 3 19 7 15" />
@@ -269,24 +274,24 @@
       <section id="loadingSection" class="loading-panel surface-card hidden" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
         <div class="loading-text">
-          <p class="loading-title">Analyzing Signature Specimens</p>
+          <p class="loading-title">Analyzing Signature <em>Specimens</em></p>
           <p class="loading-sub">Detecting signature regions, removing background noise, and computing Siamese embeddings...</p>
         </div>
       </section>
 
       <!-- Verification Results Panel -->
       <section id="resultsSection" class="results-panel hidden" aria-live="polite">
-        <!-- Score & Verdict Summary Card -->
+        <!-- Editorial Verdict & Score Banner -->
         <div class="summary-card surface-card" id="summaryCard">
           <div class="verdict-column">
-            <span class="section-eyebrow">Verification Determination</span>
+            <span class="section-eyebrow">03 &middot; Verification Determination</span>
             <div class="verdict-row">
               <span id="verdictBadge" class="verdict-badge">--</span>
             </div>
             <p id="verdictNote" class="verdict-note">--</p>
             <div class="report-actions no-print">
               <button id="printBtn" class="btn-outline-sm" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 9 6 2 18 2 18 9" />
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                   <rect x="6" y="14" width="12" height="8" />
@@ -317,25 +322,25 @@
           </div>
         </div>
 
-        <!-- Side-by-Side Signature Comparison Cards -->
+        <!-- 2x2 Specimen Comparison Grid -->
         <div class="comparison-block surface-card">
           <div class="block-header">
             <div>
-              <h3 class="block-title">Extracted &amp; Normalized Signature Comparison</h3>
-              <span class="block-subtitle">Raw detector crops paired with 150&times;220 OpenCV binary inputs &mdash; click any specimen to inspect closely</span>
+              <h3 class="block-title">Extracted &amp; Normalized <em>Specimens</em></h3>
+              <span class="block-subtitle">Raw detector crops paired with 150&times;220 binary inputs &mdash; select any specimen to inspect</span>
             </div>
           </div>
 
           <div class="comparison-grid">
             <figure class="compare-card" data-zoom-title="ID Card — Original Cropped Signature">
               <figcaption class="compare-head">
-                <span class="compare-label">ID Card &mdash; Original Cropped Signature</span>
+                <span class="compare-label">ID Card &mdash; Original Crop</span>
                 <span id="refBboxMeta" class="compare-meta">bbox --</span>
               </figcaption>
               <button class="compare-stage zoom-trigger" type="button" aria-label="Zoom ID Card original cropped signature">
                 <img id="refCroppedImg" alt="Original cropped signature from ID Card" />
                 <span class="zoom-hint" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     <line x1="11" y1="8" x2="11" y2="14" />
@@ -348,13 +353,13 @@
 
             <figure class="compare-card" data-zoom-title="Application — Original Cropped Signature">
               <figcaption class="compare-head">
-                <span class="compare-label">Application &mdash; Original Cropped Signature</span>
+                <span class="compare-label">Application &mdash; Original Crop</span>
                 <span id="queryBboxMeta" class="compare-meta">bbox --</span>
               </figcaption>
               <button class="compare-stage zoom-trigger" type="button" aria-label="Zoom Application original cropped signature">
                 <img id="queryCroppedImg" alt="Original cropped signature from Application" />
                 <span class="zoom-hint" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     <line x1="11" y1="8" x2="11" y2="14" />
@@ -367,13 +372,13 @@
 
             <figure class="compare-card" data-zoom-title="ID Card — Preprocessed Binary View (150×220)">
               <figcaption class="compare-head">
-                <span class="compare-label">ID Card &mdash; Preprocessed Binary View</span>
-                <span class="compare-meta">150&times;220 cleaned</span>
+                <span class="compare-label">ID Card &mdash; Binary View</span>
+                <span class="compare-meta">150&times;220</span>
               </figcaption>
               <button class="compare-stage stage-binary zoom-trigger" type="button" aria-label="Zoom ID Card preprocessed binary signature">
                 <img id="refCleanedImg" alt="Preprocessed binary signature from ID Card" />
                 <span class="zoom-hint" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     <line x1="11" y1="8" x2="11" y2="14" />
@@ -386,13 +391,13 @@
 
             <figure class="compare-card" data-zoom-title="Application — Preprocessed Binary View (150×220)">
               <figcaption class="compare-head">
-                <span class="compare-label">Application &mdash; Preprocessed Binary View</span>
-                <span class="compare-meta">150&times;220 cleaned</span>
+                <span class="compare-label">Application &mdash; Binary View</span>
+                <span class="compare-meta">150&times;220</span>
               </figcaption>
               <button class="compare-stage stage-binary zoom-trigger" type="button" aria-label="Zoom Application preprocessed binary signature">
                 <img id="queryCleanedImg" alt="Preprocessed binary signature from Application" />
                 <span class="zoom-hint" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     <line x1="11" y1="8" x2="11" y2="14" />
@@ -405,11 +410,11 @@
           </div>
         </div>
 
-        <!-- Compact Technical Metrics Table -->
+        <!-- Hairline-Ruled Technical Metrics Table -->
         <div class="metrics-block surface-card">
           <div class="block-header">
             <div>
-              <h3 class="block-title">Technical Metrics</h3>
+              <h3 class="block-title">Technical <em>Metrics</em></h3>
               <span class="block-subtitle">Inference telemetry recorded locally</span>
             </div>
           </div>
@@ -432,7 +437,7 @@
                 <td id="metricThreshold" class="mono">--</td>
               </tr>
               <tr>
-                <th scope="row">Processing Time (ms)</th>
+                <th scope="row">Processing Time</th>
                 <td id="metricTime" class="mono">--</td>
               </tr>
             </tbody>
@@ -443,8 +448,8 @@
 
     <footer class="footer-bar">
       <div class="footer-inner">
-        <span>Offline Self-Hosted Verification System &middot; All inference runs locally</span>
-        <span>Decision Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
+        <span>Offline Self-Hosted Verification System &middot; Local inference</span>
+        <span>Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
       </div>
     </footer>
   </div>
@@ -456,7 +461,7 @@
       <div class="lightbox-head">
         <h3 id="lightboxTitle" class="lightbox-title">Specimen Inspection</h3>
         <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close inspection dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
