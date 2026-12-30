@@ -807,6 +807,15 @@
     });
   }
 
+  const footerDate = $("footerDate");
+  if (footerDate) {
+    footerDate.textContent = new Date().toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  }
+
   loadStatus();
   updateControls();
 })();

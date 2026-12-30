@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Signature Verification Workbench</title>
+  <title>Signature Verification</title>
   <link rel="icon" type="image/png" href="./logo-light.png" />
   <script>
     (function () {
@@ -23,50 +23,58 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Slim Opaque Monochrome Editorial Header -->
+    <!-- Clean Single-Row Editorial Header -->
     <header class="header-bar">
       <div class="header-inner">
-        <div class="brand-group">
+        <a href="#" class="brand-group" aria-label="Signature Verification Home">
           <div class="brand-crest">
             <img src="./logo-light.png" alt="Signature Verification monogram" class="brand-logo brand-logo-light" />
             <img src="./logo-dark.png" alt="Signature Verification monogram" class="brand-logo brand-logo-dark" />
           </div>
           <div class="header-title-group">
-            <h1 class="app-title">Signature <em>Verification</em> Workbench</h1>
-            <p class="app-subtitle">Local document authentication &amp; specimen comparison</p>
+            <h1 class="app-title">Signature Verification</h1>
+            <p class="app-subtitle">Local Document Authorization</p>
           </div>
-        </div>
+        </a>
 
-        <div class="header-status-cluster">
-          <div class="status-pill-row">
-            <span id="statusBadge" class="status-badge status-loading">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="statusText">Checking engine...</span>
+        <div class="header-controls">
+          <span id="statusBadge" class="status-badge status-loading">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText">Checking...</span>
+          </span>
+          <span id="detectorPill" class="hidden" aria-hidden="true"></span>
+          <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle night mode" title="Toggle Day / Night mode">
+            <span class="theme-switch-icon theme-icon-sun" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
             </span>
-            <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle night mode" title="Toggle Day / Night mode">
-              <span class="theme-switch-icon theme-icon-sun" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
-              </span>
-              <span class="theme-switch-thumb" aria-hidden="true"></span>
-              <span class="theme-switch-icon theme-icon-moon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-              </span>
-            </button>
-          </div>
-          <div class="meta-pills">
-            <span id="detectorPill" class="meta-pill">Detector: --</span>
-            <span class="meta-pill">Offline Local</span>
-          </div>
+            <span class="theme-switch-thumb" aria-hidden="true"></span>
+            <span class="theme-switch-icon theme-icon-moon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+          </button>
         </div>
       </div>
     </header>
 
     <main class="workspace">
+      <!-- Editorial Hero Section -->
+      <section class="hero-section" aria-label="Introduction">
+        <span class="hero-eyebrow">Local Document Authorization</span>
+        <h2 class="hero-title">Verify signatures with quiet <em>confidence.</em></h2>
+        <p class="hero-lead">
+          Upload a reference ID and a signed document to inspect, crop, and review side by side.
+        </p>
+        <div class="hero-actions">
+          <a href="#workbench" class="hero-cta">Start Verification</a>
+          <span class="hero-cue">01 Upload &middot; 02 Inspect &middot; 03 Review</span>
+        </div>
+      </section>
+
       <!-- Numbered Editorial Index Stepper -->
       <nav class="stepper" aria-label="Verification workflow progress">
         <div class="step-item step-active" id="step1">
@@ -81,22 +89,19 @@
         <div class="step-connector" aria-hidden="true"></div>
         <div class="step-item" id="step3">
           <span class="step-num">03</span>
-          <span class="step-label">Siamese Comparison</span>
+          <span class="step-label">Review</span>
         </div>
       </nav>
 
-      <!-- Input Section: Two Side-by-Side Editorial Document Panels -->
-      <section class="input-section" aria-label="Document Upload">
+      <!-- Verification Workspace -->
+      <section id="workbench" class="input-section" aria-label="Document Upload">
         <div class="upload-grid">
           <!-- Panel 1: Reference Document -->
           <article class="upload-card surface-card" id="refCard">
             <div class="card-header">
               <div class="card-header-left">
-                <span class="panel-index">01</span>
-                <div class="card-heading-copy">
-                  <span class="panel-tag">Reference Document</span>
-                  <h2 class="card-title">ID Card / Reference</h2>
-                </div>
+                <span class="panel-tag"><span class="panel-num">01</span> &middot; Reference Document</span>
+                <h2 class="card-title">ID Card / Reference</h2>
               </div>
               <span id="refReadyPill" class="ready-pill hidden">Ready</span>
             </div>
@@ -105,7 +110,7 @@
               <input id="refInput" type="file" accept="image/*,.pdf" hidden />
               <div id="refPlaceholder" class="dropzone-placeholder">
                 <div class="drop-icon-wrap" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -122,7 +127,7 @@
               </div>
               <div id="refPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
                   </svg>
@@ -169,11 +174,8 @@
           <article class="upload-card surface-card" id="queryCard">
             <div class="card-header">
               <div class="card-header-left">
-                <span class="panel-index">02</span>
-                <div class="card-heading-copy">
-                  <span class="panel-tag">Target Document</span>
-                  <h2 class="card-title">Application / Notebook</h2>
-                </div>
+                <span class="panel-tag"><span class="panel-num">02</span> &middot; Target Document</span>
+                <h2 class="card-title">Application / Notebook</h2>
               </div>
               <span id="queryReadyPill" class="ready-pill hidden">Ready</span>
             </div>
@@ -182,7 +184,7 @@
               <input id="queryInput" type="file" accept="image/*,.pdf" hidden />
               <div id="queryPlaceholder" class="dropzone-placeholder">
                 <div class="drop-icon-wrap" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -199,7 +201,7 @@
               </div>
               <div id="queryPdfPreview" class="pdf-preview hidden">
                 <span class="pdf-badge">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
                   </svg>
@@ -275,7 +277,7 @@
         <div class="spinner" aria-hidden="true"></div>
         <div class="loading-text">
           <p class="loading-title">Analyzing Signature <em>Specimens</em></p>
-          <p class="loading-sub">Detecting signature regions, removing background noise, and computing Siamese embeddings...</p>
+          <p class="loading-sub">Detecting signature regions, removing background noise, and computing comparison score...</p>
         </div>
       </section>
 
@@ -303,7 +305,7 @@
 
           <div class="score-column">
             <div class="score-header">
-              <span class="section-eyebrow">Calibrated Similarity Score</span>
+              <span class="section-eyebrow">Similarity Score</span>
               <span class="score-readout"><span id="similarityValue">0.0</span><span class="score-pct">%</span></span>
             </div>
             <div class="progress-wrap">
@@ -327,7 +329,7 @@
           <div class="block-header">
             <div>
               <h3 class="block-title">Extracted &amp; Normalized <em>Specimens</em></h3>
-              <span class="block-subtitle">Raw detector crops paired with 150&times;220 binary inputs &mdash; select any specimen to inspect</span>
+              <span class="block-subtitle">Original crops paired with 150&times;220 binary views &mdash; select any specimen to inspect</span>
             </div>
           </div>
 
@@ -415,7 +417,7 @@
           <div class="block-header">
             <div>
               <h3 class="block-title">Technical <em>Metrics</em></h3>
-              <span class="block-subtitle">Inference telemetry recorded locally</span>
+              <span class="block-subtitle">Verification telemetry for this comparison</span>
             </div>
           </div>
           <table class="metrics-table">
@@ -448,7 +450,7 @@
 
     <footer class="footer-bar">
       <div class="footer-inner">
-        <span>Offline Self-Hosted Verification System &middot; Local inference</span>
+        <span>Signature Verification &middot; <span id="footerDate"></span></span>
         <span>Policy: &ge;75% Matched &middot; 50&ndash;74.9% Manual Review &middot; &lt;50% Mismatched</span>
       </div>
     </footer>

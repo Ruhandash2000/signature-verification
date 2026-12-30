@@ -1,39 +1,38 @@
-/* Signature Verification Workbench — Monochrome Editorial Design System (Day & Night)
- * Fonts: STRICTLY Instrument Serif (display/numerals/score) + Inter (body/UI/tabular-nums).
- * Palette: Warm paper/ink monochrome; semantic color strictly on final verdict & progress bar.
+/* Signature Verification — Monochrome Editorial Design System (Day & Night)
+ * Fonts: STRICTLY Instrument Serif (display/editorial) + Inter (body/UI/tabular-nums).
  */
 
 :root {
   --font-serif: "Instrument Serif", Georgia, serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Day — Warm Monochrome Paper & Ink */
-  --paper: #f4f4f0;
-  --surface: #ebebe6;
-  --surface-hi: #f9f9f6;
+  /* Day — Elevated Paper & Ink */
+  --paper: #f3f3ee;
+  --surface: #fcfcfa;
+  --surface-sunk: #ecece6;
   --ink: #171816;
-  --muted: #575852;
-  --line: rgba(23, 24, 22, 0.16);
-  --line-dark: rgba(23, 24, 22, 0.34);
-  --dot-color: rgba(23, 24, 22, 0.08);
-  --inset-hi: rgba(255, 255, 255, 0.72);
-  --card-grad: linear-gradient(180deg, var(--surface-hi) 0%, var(--surface) 100%);
+  --muted: #52534d;
+  --line: rgba(23, 24, 22, 0.14);
+  --line-dark: rgba(23, 24, 22, 0.28);
+  --dot-color: rgba(23, 24, 22, 0.065);
+  --inset-hi: rgba(255, 255, 255, 0.9);
   --scrim: rgba(23, 24, 22, 0.56);
 
-  /* Semantic Status — ONLY for final verdict badge & progress bar (WCAG AA >= 4.5:1) */
+  /* Active indicator & Semantic Verdict Tokens */
+  --active-dot: #16a34a;
+
   --match-fg: #14532d;
   --match-bg: #e7f3eb;
-  --match-border: rgba(20, 83, 45, 0.32);
+  --match-border: rgba(20, 83, 45, 0.3);
 
   --review-fg: #78350f;
   --review-bg: #f6eedc;
-  --review-border: rgba(120, 53, 15, 0.32);
+  --review-border: rgba(120, 53, 15, 0.3);
 
   --mismatch-fg: #7f1d1d;
   --mismatch-bg: #f6e7e7;
-  --mismatch-border: rgba(127, 29, 29, 0.32);
+  --mismatch-border: rgba(127, 29, 29, 0.3);
 
-  /* Geometry & Motion */
   --radius-card: 16px;
   --radius-inner: 12px;
   --radius-pill: 999px;
@@ -43,17 +42,18 @@
 }
 
 [data-theme="dark"] {
-  --paper: #111210;
-  --surface: #181a17;
-  --surface-hi: #20231e;
+  --paper: #101110;
+  --surface: #191b18;
+  --surface-sunk: #131512;
   --ink: #f2f2ec;
-  --muted: #a6a79f;
+  --muted: #b0b1a8;
   --line: rgba(242, 242, 236, 0.14);
   --line-dark: rgba(242, 242, 236, 0.28);
-  --dot-color: rgba(242, 242, 236, 0.065);
-  --inset-hi: rgba(242, 242, 236, 0.06);
-  --card-grad: linear-gradient(180deg, var(--surface-hi) 0%, var(--surface) 100%);
-  --scrim: rgba(8, 9, 8, 0.78);
+  --dot-color: rgba(242, 242, 236, 0.06);
+  --inset-hi: rgba(242, 242, 236, 0.05);
+  --scrim: rgba(6, 7, 6, 0.8);
+
+  --active-dot: #4ade80;
 
   --match-fg: #86efac;
   --match-bg: #12261a;
@@ -72,6 +72,10 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 html,
@@ -104,15 +108,19 @@ em {
   flex-direction: column;
 }
 
-/* Unified 16px Tonal Editorial Card (no heavy drop shadows, no backdrop-filter) */
+/* Unified 16px Elevated Editorial Card */
 .surface-card {
-  background: var(--card-grad);
+  background-color: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 var(--inset-hi);
+  box-shadow: inset 0 1px 0 var(--inset-hi), 0 1px 3px rgba(23, 24, 22, 0.04);
 }
 
-/* Slim Opaque Editorial Header */
+[data-theme="dark"] .surface-card {
+  box-shadow: inset 0 1px 0 var(--inset-hi), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+/* Clean Single-Row Editorial Header */
 .header-bar {
   position: sticky;
   top: 0;
@@ -134,16 +142,18 @@ em {
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
   min-width: 0;
 }
 
-/* Logo Container — crops baked-in border on light PNG, frames dark PNG cleanly */
+/* Logo Framing — seamless in BOTH Day and Night (no stark white box) */
 .brand-crest {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
-  background-color: var(--surface-hi);
+  background-color: var(--surface);
   border: 1px solid var(--line);
   overflow: hidden;
   display: grid;
@@ -158,7 +168,6 @@ em {
   display: block;
 }
 
-/* Crop baked-in outer black square frame on logo-light.png */
 .brand-logo-light {
   transform: scale(1.12);
 }
@@ -168,9 +177,8 @@ em {
   padding: 3px;
 }
 
-/* Warm parchment backing in Night so both white loop & black check stay crisp */
 [data-theme="dark"] .brand-crest {
-  background-color: #e6e6df;
+  background-color: var(--surface);
   border-color: var(--line-dark);
 }
 
@@ -180,6 +188,7 @@ em {
 
 [data-theme="dark"] .brand-logo-dark {
   display: block;
+  filter: drop-shadow(0 0 1px rgba(242, 242, 236, 0.9)) drop-shadow(0 0 0.5px rgba(242, 242, 236, 0.9));
 }
 
 .header-title-group {
@@ -189,41 +198,33 @@ em {
 .app-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.85rem;
+  font-size: 1.65rem;
   font-weight: 400;
   color: var(--ink);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   line-height: 1.05;
 }
 
 .app-subtitle {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
+  margin: 1px 0 0;
+  font-size: 0.76rem;
   font-weight: 400;
   color: var(--muted);
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
-.header-status-cluster {
+.header-controls {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  align-items: center;
+  gap: 12px;
   flex-shrink: 0;
 }
 
-.status-pill-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Strictly Monochrome Engine Status Badge */
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 12px;
+  padding: 5px 12px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 500;
@@ -234,37 +235,19 @@ em {
 }
 
 .status-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background-color: var(--muted);
   flex-shrink: 0;
 }
 
 .status-cnn .status-dot {
-  background-color: var(--ink);
+  background-color: var(--active-dot);
 }
 
 .status-baseline .status-dot {
-  background-color: var(--muted);
-}
-
-.meta-pills {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.meta-pill {
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: var(--muted);
-  background-color: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  padding: 2px 10px;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
+  background-color: var(--review-fg);
 }
 
 /* Monochrome Day / Night Toggle Switch */
@@ -279,7 +262,7 @@ em {
   border-radius: var(--radius-pill);
   border: 1px solid var(--line-dark);
   background-color: var(--surface);
-  color: var(--muted);
+  color: var(--ink);
   cursor: pointer;
   flex-shrink: 0;
   transition: transform var(--dur-ui) var(--ease-ui), opacity var(--dur-ui) var(--ease-ui);
@@ -306,6 +289,7 @@ em {
   justify-content: center;
   width: 13px;
   height: 13px;
+  opacity: 0.78;
 }
 
 .theme-switch-icon svg {
@@ -331,36 +315,106 @@ em {
 [data-theme="dark"] .theme-icon-moon,
 html:not([data-theme="dark"]) .theme-icon-sun {
   color: var(--paper);
+  opacity: 1;
 }
 
-/* Workspace Container */
+/* Main Workspace */
 .workspace {
   flex: 1 0 auto;
   width: 100%;
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: 36px 24px 64px;
+  padding: 0 24px 64px;
 }
 
-/* Numbered Editorial Index Stepper */
+/* Editorial Hero Section */
+.hero-section {
+  padding: 44px 0 32px;
+  border-bottom: 1px solid var(--line);
+  max-width: 720px;
+}
+
+.hero-eyebrow {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.hero-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-weight: 400;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+}
+
+.hero-lead {
+  margin: 14px 0 0;
+  font-size: 0.98rem;
+  color: var(--muted);
+  max-width: 560px;
+  line-height: 1.55;
+}
+
+.hero-actions {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 24px;
+  border-radius: var(--radius-pill);
+  background-color: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
+  font-size: 0.86rem;
+  font-weight: 500;
+  transition: transform var(--dur-ui) var(--ease-ui), opacity var(--dur-ui) var(--ease-ui);
+}
+
+.hero-cta:hover {
+  transform: translateY(-1px);
+  opacity: 0.9;
+}
+
+.hero-cta:active {
+  transform: scale(0.98);
+}
+
+.hero-cue {
+  font-size: 0.78rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Integrated Stepper */
 .stepper {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 16px;
-  margin: 0 auto 32px;
-  padding: 10px 20px;
-  width: fit-content;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  margin: 28px 0 20px;
+  padding: 0;
 }
 
 .step-item {
-  display: flex;
+  display: inline-flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 400;
   transition: opacity var(--dur-ui) var(--ease-ui);
 }
@@ -376,7 +430,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 .step-connector {
   width: 24px;
   height: 1px;
-  background-color: var(--line);
+  background-color: var(--line-dark);
 }
 
 .step-item.step-active {
@@ -399,18 +453,22 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   text-underline-offset: 3px;
 }
 
-/* Two-Column Upload Grid */
+/* Verification Workspace Anchor */
+.input-section {
+  scroll-margin-top: 84px;
+}
+
 .upload-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: 20px;
 }
 
 .upload-card {
-  padding: 24px;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -420,48 +478,39 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 
 .card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
+  gap: 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
 .card-header-left {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-}
-
-.panel-index {
-  font-family: var(--font-serif);
-  font-size: 2.1rem;
-  font-style: italic;
-  line-height: 0.9;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.card-heading-copy {
   min-width: 0;
 }
 
 .panel-tag {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   line-height: 1.3;
 }
 
+.panel-num {
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-style: italic;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
 .card-title {
   margin: 2px 0 0;
   font-family: var(--font-serif);
-  font-size: 1.55rem;
+  font-size: 1.5rem;
   font-weight: 400;
   color: var(--ink);
   letter-spacing: -0.01em;
@@ -481,19 +530,19 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   flex-shrink: 0;
 }
 
-/* Calm Hairline Dropzone (heights preserved for Step 5A/5B exact math) */
+/* Sunken Document Dropzone (248px height, preview-img max-height 232px -> exact 0px delta) */
 .dropzone {
   position: relative;
-  height: 272px;
+  height: 248px;
   border: 1px dashed var(--line-dark);
   border-radius: var(--radius-inner);
-  background-color: var(--paper);
+  background-color: var(--surface-sunk);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   overflow: hidden;
-  transition: opacity var(--dur-ui) var(--ease-ui);
+  transition: opacity var(--dur-ui) var(--ease-ui), border-color var(--dur-ui) var(--ease-ui);
 }
 
 .dropzone:hover,
@@ -532,14 +581,14 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 
 .dropzone-placeholder {
   text-align: center;
-  padding: 24px;
+  padding: 20px;
 }
 
 .drop-icon-wrap {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: var(--radius-pill);
-  margin: 0 auto 14px;
+  margin: 0 auto 12px;
   display: grid;
   place-items: center;
   background-color: var(--surface);
@@ -548,8 +597,8 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 }
 
 .drop-icon-wrap svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
 }
 
 .drop-primary {
@@ -581,13 +630,12 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 .preview-img {
   display: block;
   max-width: 100%;
-  max-height: 254px;
+  max-height: 230px;
   object-fit: contain;
   user-select: none;
   pointer-events: none;
 }
 
-/* Sharp zoomed PDF tile overlay */
 .sharp-tile {
   position: absolute;
   pointer-events: none;
@@ -596,7 +644,6 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   object-fit: fill;
 }
 
-/* Monochrome Crop & Candidate Overlays — constant screen size across 1x-10x */
 .select-box {
   position: absolute;
   z-index: 3;
@@ -684,7 +731,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 24px;
+  padding: 20px;
   text-align: center;
   max-width: 88%;
 }
@@ -722,7 +769,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   color: var(--muted);
 }
 
-/* Monochrome Pill Zoom Toolbar */
+/* Zoom Toolbar */
 .zoom-toolbar {
   display: flex;
   align-items: center;
@@ -775,13 +822,13 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   font-variant-numeric: tabular-nums;
 }
 
-/* Card Footer */
+/* Card Footer — muted empty state, full contrast once loaded */
 .card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
+  min-height: 32px;
   flex-wrap: wrap;
 }
 
@@ -794,12 +841,17 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 }
 
 .file-label {
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.upload-card.card-ready .file-label {
+  color: var(--ink);
+  font-weight: 500;
 }
 
 .file-size {
@@ -871,11 +923,11 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 
 /* Action Area */
 .action-area {
-  margin-top: 32px;
+  margin-top: 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .action-bar {
@@ -886,13 +938,12 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   flex-wrap: wrap;
 }
 
-/* Solid Ink-on-Paper Primary Pill CTA */
 .btn-primary {
   background-color: var(--ink);
   color: var(--paper);
   border: 1px solid var(--ink);
   border-radius: var(--radius-pill);
-  padding: 13px 34px;
+  padding: 13px 36px;
   font-family: var(--font-sans);
   font-size: 0.9rem;
   font-weight: 500;
@@ -917,9 +968,10 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 }
 
 .btn-primary:disabled {
-  background-color: var(--surface);
-  border-color: var(--line);
-  color: var(--muted);
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+  opacity: 0.36;
   cursor: not-allowed;
 }
 
@@ -931,7 +983,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   gap: 8px;
   background-color: var(--surface);
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-dark);
   border-radius: var(--radius-pill);
   padding: 12px 22px;
   font-family: var(--font-sans);
@@ -945,7 +997,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 .btn-secondary:hover,
 .btn-ghost:hover {
   transform: translateY(-1px);
-  border-color: var(--line-dark);
+  opacity: 0.85;
 }
 
 .btn-secondary:active,
@@ -1060,8 +1112,8 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 
 /* Results Section */
 .results-panel {
-  margin-top: 48px;
-  scroll-margin-top: 96px;
+  margin-top: 40px;
+  scroll-margin-top: 84px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -1069,7 +1121,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 }
 
 .summary-card {
-  padding: 32px;
+  padding: 28px 32px;
   display: grid;
   grid-template-columns: 1fr 1.2fr;
   gap: 32px;
@@ -1176,7 +1228,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   position: relative;
   width: 100%;
   height: 8px;
-  background-color: var(--paper);
+  background-color: var(--surface-sunk);
   border-radius: var(--radius-pill);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1221,7 +1273,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   font-variant-numeric: tabular-nums;
 }
 
-/* 2x2 Specimen Comparison Grid */
+/* Comparison Grid & Metrics */
 .comparison-block,
 .metrics-block {
   padding: 24px;
@@ -1261,7 +1313,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   border: 1px solid var(--line);
   border-radius: var(--radius-inner);
   overflow: hidden;
-  background-color: var(--paper);
+  background-color: var(--surface-sunk);
   transition: transform var(--dur-ui) var(--ease-ui), opacity var(--dur-ui) var(--ease-ui);
 }
 
@@ -1300,7 +1352,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background-color: var(--paper);
+  background-color: var(--surface-sunk);
   cursor: zoom-in;
 }
 
@@ -1309,7 +1361,6 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   outline-offset: -2px;
 }
 
-/* Binary views remain crisp black-ink-on-white in both Day & Night */
 .stage-binary {
   background-color: #ffffff;
 }
@@ -1347,7 +1398,6 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   opacity: 1;
 }
 
-/* Hairline-Ruled Editorial Technical Metrics Table */
 .metrics-table {
   width: 100%;
   border-collapse: collapse;
@@ -1383,7 +1433,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   font-variant-numeric: tabular-nums;
 }
 
-/* Footer */
+/* Clean Dated Footer */
 .footer-bar {
   margin-top: auto;
   background-color: var(--paper);
@@ -1393,13 +1443,14 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 .footer-inner {
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: 20px 24px;
+  padding: 18px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Lightbox Modal */
@@ -1505,28 +1556,24 @@ html:not([data-theme="dark"]) .theme-icon-sun {
     padding: 14px 16px;
   }
 
-  .header-status-cluster {
+  .header-controls {
     width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
   }
 
-  .app-title {
-    font-size: 1.5rem;
+  .workspace {
+    padding: 0 16px 48px;
   }
 
-  .workspace {
-    padding: 24px 16px 48px;
+  .hero-section {
+    padding: 28px 0 24px;
   }
 
   .stepper {
-    width: 100%;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    padding: 10px 4px;
+    margin: 24px 0 16px;
   }
 
   .step-item {
@@ -1561,7 +1608,7 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   .footer-inner {
     flex-direction: column;
     align-items: flex-start;
-    padding: 18px 16px;
+    padding: 16px;
   }
 
   .metrics-table th {
@@ -1595,21 +1642,24 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   .btn-primary,
   .btn-secondary,
   .btn-ghost,
+  .hero-cta,
   .lightbox-close {
     min-height: 44px;
     min-width: 44px;
   }
 }
 
-/* View Transitions for smooth Day/Night swap */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 200ms;
   animation-timing-function: var(--ease-ui);
 }
 
-/* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
@@ -1619,7 +1669,6 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   }
 }
 
-/* Crisp Ink-Friendly Print Report */
 @media print {
   body {
     background: #ffffff !important;
@@ -1627,10 +1676,10 @@ html:not([data-theme="dark"]) .theme-icon-sun {
     color: #000000 !important;
   }
 
+  .hero-section,
   .stepper,
   .input-section,
   .loading-panel,
-  .footer-bar,
   .no-print,
   .lightbox,
   .zoom-hint,
