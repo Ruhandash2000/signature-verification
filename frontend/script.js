@@ -19,6 +19,8 @@
   };
 
   const viewers = {};
+  const sharpTileSeq = { reference: 0, query: 0 };
+  const sharpTileTimers = { reference: null, query: null };
 
   const $ = (id) => document.getElementById(id);
 
@@ -74,6 +76,7 @@
       placeholder: $(p + "Placeholder"),
       previewWrap: $(p + "PreviewWrap"),
       preview: $(p + "Preview"),
+      sharpTile: $(p + "SharpTile"),
       selectBox: $(p + "SelectBox"),
       candidateLayer: $(p + "CandidateLayer"),
       pdfPreview: $(p + "PdfPreview"),
@@ -245,6 +248,66 @@
     }
   }
 
+  function clearSharpTile(slot) {
+    if (sharpTileTimers[slot]) {
+      clearTimeout(sharpTileTimers[slot]);
+      sharpTileTimers[slot] = null;
+    }
+    sharpTileSeq[slot] += 1;
+    const els = slotEls(slot);
+    if (els.sharpTile) {
+      els.sharpTile.removeAttribute("src");
+      els.sharpTile.classList.add("hidden");
+    }
+  }
+
+  function scheduleSharpPdfTile(slot, scale, visibleBox) {
+    const file = slot === "reference" ? state.referenceFile : state.queryFile;
+    if (!file || !isPdfFile(file) || scale <= 1.25 || !Array.isArray(visibleBox) || visibleBox.length !== 4) {
+      clearSharpTile(slot);
+      return;
+    }
+    if (sharpTileTimers[slot]) {
+      clearTimeout(sharpTileTimers[slot]);
+    }
+    const seq = ++sharpTileSeq[slot];
+    sharpTileTimers[slot] = setTimeout(async () => {
+      sharpTileTimers[slot] = null;
+      const bw = visibleBox[2] - visibleBox[0];
+      const bh = visibleBox[3] - visibleBox[1];
+      if (bw < 0.01 || bh < 0.01) return;
+      const pad = 0.05;
+      const box = [
+        Math.max(0, visibleBox[0] - bw * pad),
+        Math.max(0, visibleBox[1] - bh * pad),
+        Math.min(1, visibleBox[2] + bw * pad),
+        Math.min(1, visibleBox[3] + bh * pad),
+      ];
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("box", JSON.stringify(box));
+      try {
+        const res = await fetch(API_BASE + "/api/preview", { method: "POST", body: fd });
+        if (!res.ok) return;
+        const data = await res.json();
+        const currentFile = slot === "reference" ? state.referenceFile : state.queryFile;
+        const currentZoom = viewers[slot] ? viewers[slot].getZoom() : 1;
+        if (seq !== sharpTileSeq[slot] || currentFile !== file || currentZoom <= 1.25) return;
+        const els = slotEls(slot);
+        if (data.preview_image && els.sharpTile) {
+          els.sharpTile.style.left = (box[0] * 100).toFixed(4) + "%";
+          els.sharpTile.style.top = (box[1] * 100).toFixed(4) + "%";
+          els.sharpTile.style.width = ((box[2] - box[0]) * 100).toFixed(4) + "%";
+          els.sharpTile.style.height = ((box[3] - box[1]) * 100).toFixed(4) + "%";
+          els.sharpTile.src = data.preview_image;
+          els.sharpTile.classList.remove("hidden");
+        }
+      } catch (_e) {
+        // Keep base preview visible if sharp tile request fails
+      }
+    }, 220);
+  }
+
   function renderSlot(slot, file) {
     const isRef = slot === "reference";
     const els = slotEls(slot);
@@ -263,6 +326,7 @@
     else state.queryBbox = null;
     state.cropMode[slot] = false;
     clearCandidateBoxes(slot);
+    clearSharpTile(slot);
     if (viewers[slot]) {
       viewers[slot].reset();
       viewers[slot].setHasPreview(false);
@@ -446,6 +510,9 @@
       },
       onZoomChange: (z) => {
         if (els.zoomLabel) els.zoomLabel.textContent = z.toFixed(1) + "x";
+      },
+      onViewChange: (z, visibleBox) => {
+        scheduleSharpPdfTile(slot, z, visibleBox);
       },
       onCropDone: () => {
         state.cropMode[slot] = false;

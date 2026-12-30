@@ -24,6 +24,7 @@
     const onBoxChange = opts.onBoxChange || function () {};
     const onZoomChange = opts.onZoomChange || function () {};
     const onCropDone = opts.onCropDone || function () {};
+    const onViewChange = opts.onViewChange || function () {};
 
     let scale = 1;
     let tx = 0;
@@ -47,8 +48,24 @@
     previewWrap.style.transformOrigin = "0 0";
     previewWrap.style.setProperty("--viewer-zoom", "1");
 
+    function getVisibleBox() {
+      const dr = dropzone.getBoundingClientRect();
+      const ir = img.getBoundingClientRect();
+      if (ir.width < 1 || ir.height < 1) return [0, 0, 1, 1];
+      const x0 = clamp((Math.max(dr.left, ir.left) - ir.left) / ir.width, 0, 1);
+      const y0 = clamp((Math.max(dr.top, ir.top) - ir.top) / ir.height, 0, 1);
+      const x1 = clamp((Math.min(dr.right, ir.right) - ir.left) / ir.width, 0, 1);
+      const y1 = clamp((Math.min(dr.bottom, ir.bottom) - ir.top) / ir.height, 0, 1);
+      if (x1 <= x0 || y1 <= y0) return [0, 0, 1, 1];
+      return [x0, y0, x1, y1];
+    }
+
     function notifyZoom() {
       onZoomChange(scale);
+    }
+
+    function notifyViewChange() {
+      onViewChange(scale, getVisibleBox());
     }
 
     function applyTransform() {
@@ -122,6 +139,7 @@
       clampPan();
       applyTransform();
       notifyZoom();
+      notifyViewChange();
     }
 
     function zoomBy(factor, clientX, clientY) {
@@ -142,6 +160,7 @@
       dropzone.classList.remove("panning");
       applyTransform();
       notifyZoom();
+      notifyViewChange();
     }
 
     function setCropMode(on) {
@@ -313,6 +332,7 @@
           ty = panStartTy + dy;
           clampPan();
           applyTransform();
+          notifyViewChange();
         }
       }
     });
@@ -380,6 +400,7 @@
       getZoom: function () {
         return scale;
       },
+      getVisibleBox: getVisibleBox,
       isDrawing: function () {
         return isDrawingCrop;
       },

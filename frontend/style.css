@@ -503,15 +503,25 @@ body {
 .preview-img {
   display: block;
   max-width: 100%;
-  max-height: 256px;
+  max-height: 254px;
   object-fit: contain;
   user-select: none;
   pointer-events: none;
 }
 
+/* Sharp zoomed PDF tile overlay (sits above base preview, below crop/candidate boxes) */
+.sharp-tile {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  object-fit: fill;
+}
+
 /* Crop & Candidate Overlays — constant screen size across 1x-10x zoom */
 .select-box {
   position: absolute;
+  z-index: 3;
   border: 0;
   background: rgba(27, 42, 74, 0.14);
   box-shadow:

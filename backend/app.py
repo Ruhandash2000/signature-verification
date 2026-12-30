@@ -158,9 +158,27 @@ def _parse_bbox(raw: Optional[str]) -> Optional[List[float]]:
 
 
 @app.post("/api/preview")
-async def preview_document(file: UploadFile = File(...)) -> Dict[str, Any]:
-    """Render page 1 of a PDF (or resize an image) into a fast JPEG preview data URI."""
+async def preview_document(
+    file: UploadFile = File(...),
+    box: Optional[str] = Form(default=None),
+) -> Dict[str, Any]:
+    """Render page 1 of a PDF (or resize an image) into a fast JPEG preview data URI.
+
+    When optional normalized `box` ('[x0, y0, x1, y1]') is supplied, re-renders
+    ONLY that region from the original file (capped at ~1.5x native scan DPI
+    for PDFs) so zoomed PDF previews stay sharp without loading a full high-DPI page.
+    """
     raw = await file.read()
+    parsed_box = _parse_bbox(box)
+    if parsed_box is not None:
+        crop, _ = _crop_upload_region(file, raw, parsed_box, "file")
+        return {
+            "preview_image": encode_image_base64(crop, ".jpg"),
+            "width": int(crop.shape[1]),
+            "height": int(crop.shape[0]),
+            "box": parsed_box,
+        }
+
     img = _decode_upload(file, raw, "file")
     h, w = img.shape[:2]
     max_side = 900
