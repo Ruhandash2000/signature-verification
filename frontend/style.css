@@ -1443,30 +1443,45 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 .footer-inner {
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: 48px 24px 28px;
+  padding: 44px 24px;
 }
 
 .footer-grid {
   display: grid;
   grid-template-columns: 1.5fr 1fr 1.2fr;
   gap: 32px;
-  align-items: start;
+  align-items: center;
 }
 
-.footer-brand {
-  display: inline-block;
-  font-family: var(--font-serif);
-  font-size: 1.55rem;
-  font-weight: 400;
-  color: var(--ink);
+.footer-logo-link {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
   text-decoration: none;
-  line-height: 1.1;
+  transition: transform var(--dur-ui) var(--ease-ui), opacity var(--dur-ui) var(--ease-ui);
 }
 
-.footer-tagline {
-  margin: 6px 0 0;
-  font-size: 0.84rem;
-  color: var(--muted);
+.footer-logo-link:hover {
+  transform: translateY(-2px);
+  opacity: 0.9;
+}
+
+.footer-logo-link:active {
+  transform: scale(0.96);
+}
+
+.footer-logo-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+[data-theme="dark"] .footer-logo-link {
+  border-color: var(--line-dark);
 }
 
 .footer-heading {
@@ -1517,19 +1532,6 @@ html:not([data-theme="dark"]) .theme-icon-sun {
 }
 
 .policy-range {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.footer-bottom {
-  margin-top: 32px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 0.78rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1687,24 +1689,17 @@ html:not([data-theme="dark"]) .theme-icon-sun {
   }
 
   .footer-inner {
-    padding: 36px 16px 24px;
+    padding: 32px 16px;
   }
 
   .footer-grid {
     grid-template-columns: 1fr;
     gap: 24px;
+    align-items: start;
   }
 
   .footer-policy li {
     max-width: none;
-  }
-
-  .footer-bottom {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    margin-top: 24px;
-    padding-top: 16px;
   }
 
   .metrics-table th {
