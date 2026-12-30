@@ -86,6 +86,7 @@
       pdfName: $(p + "PdfName"),
       pdfMeta: $(p + "PdfMeta"),
       overlay: $(p + "HoverOverlay"),
+      viewerHint: $(p + "ViewerHint"),
       fileName: $(p + "FileName"),
       fileSize: $(p + "FileSize"),
       cropBtn: $(p + "CropBtn"),
@@ -178,6 +179,23 @@
     } else {
       els.selectBox.classList.add("hidden");
     }
+
+    if (els.viewerHint) {
+      const hasPreview = !els.previewWrap.classList.contains("hidden");
+      if (!hasPreview) {
+        els.viewerHint.classList.add("hidden");
+        els.viewerHint.textContent = "";
+      } else if (isCropping) {
+        els.viewerHint.textContent = "Drag to select signature · Esc to cancel";
+        els.viewerHint.classList.remove("hidden");
+      } else if (bbox) {
+        els.viewerHint.textContent = "Signature area selected · Double-click to zoom";
+        els.viewerHint.classList.remove("hidden");
+      } else {
+        els.viewerHint.textContent = "Double-click or scroll to zoom · Drag to pan";
+        els.viewerHint.classList.remove("hidden");
+      }
+    }
   }
 
   function updateControls() {
@@ -245,6 +263,7 @@
           viewers[slot].reset();
           viewers[slot].setHasPreview(true);
         }
+        applySelectBoxUI(slot);
       }
     } catch (_e) {
       els.pdfMeta.textContent = formatFileSize(file.size) + " · Page 1 rendered at 180 DPI on verify";
@@ -308,7 +327,7 @@
       } catch (_e) {
         // Keep base preview visible if sharp tile request fails
       }
-    }, 220);
+    }, 400);
   }
 
   function renderSlot(slot, file) {
@@ -848,7 +867,19 @@
   lightboxClose.addEventListener("click", closeLightbox);
   lightboxBackdrop.addEventListener("click", closeLightbox);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !lightboxModal.classList.contains("hidden")) closeLightbox();
+    if (e.key === "Escape") {
+      if (!lightboxModal.classList.contains("hidden")) {
+        closeLightbox();
+        return;
+      }
+      ["reference", "query"].forEach((s) => {
+        if (state.cropMode[s]) {
+          state.cropMode[s] = false;
+          if (state.pendingFixSlot === s) state.pendingFixSlot = null;
+          applySelectBoxUI(s);
+        }
+      });
+    }
   });
 
   bindSlotInteractions("reference");

@@ -40,10 +40,12 @@ def to_grayscale(image: np.ndarray) -> np.ndarray:
 def normalize_illumination(gray: np.ndarray) -> np.ndarray:
     """Remove uneven shadows, lighting gradients, and faint watermarks.
 
-    Estimates the smooth background via a large Gaussian blur and divides
-    the grayscale image by that background map.
+    Estimates the smooth background via a Gaussian blur scaled to the crop
+    size (odd kernel between 31 and 61) so thick strokes are not hollowed out.
     """
-    bg = cv2.GaussianBlur(gray, (31, 31), 0)
+    h, w = gray.shape[:2]
+    k = min(61, max(31, (min(h, w) // 2) | 1))
+    bg = cv2.GaussianBlur(gray, (k, k), 0)
     bg = np.where(bg < 1, 1, bg).astype(np.uint8)
     normalized = cv2.divide(gray, bg, scale=255)
     return normalized
@@ -144,7 +146,7 @@ def crop_and_resize(
     interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
     # OpenCV cv2.resize expects (width, height)
     resized = cv2.resize(roi, (new_w, new_h), interpolation=interp)
-    _, resized = cv2.threshold(resized, 100, 255, cv2.THRESH_BINARY)
+    _, resized = cv2.threshold(resized, 70, 255, cv2.THRESH_BINARY)
 
     offset_x = (target_w - new_w) // 2
     offset_y = (target_h - new_h) // 2
@@ -162,6 +164,17 @@ def preprocess_signature(
     with white ink (255) on black background (0).
     """
     gray = to_grayscale(image)
+    # Scale large high-DPI crops down so stroke widths stay inside the
+    # illumination and adaptive-threshold windows (prevents hollow/eroded ink).
+    h, w = gray.shape[:2]
+    if max(h, w) > 440:
+        scale = 440.0 / float(max(h, w))
+        gray = cv2.resize(
+            gray,
+            (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+
     normalized = normalize_illumination(gray)
     denoised = cv2.GaussianBlur(normalized, (3, 3), 0)
 
@@ -171,9 +184,12 @@ def preprocess_signature(
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY_INV,
-        blockSize=21,
-        C=12,
+        blockSize=25,
+        C=10,
     )
+    # Suppress faint colored ID-card guilloche/watermarks while keeping real ink
+    ink_guard = (normalized < 225).astype(np.uint8) * 255
+    binary = cv2.bitwise_and(binary, ink_guard)
 
     cleaned = remove_ruled_lines(binary)
     # If line removal erased almost everything (rare thin faint signature), keep original binary

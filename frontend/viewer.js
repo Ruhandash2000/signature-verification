@@ -87,15 +87,13 @@
         ty = 0;
         return;
       }
-      const dropRect = dropzone.getBoundingClientRect();
-      const wrapRect = previewWrap.getBoundingClientRect();
-      const baseLeft = wrapRect.left - dropRect.left - tx;
-      const baseTop = wrapRect.top - dropRect.top - ty;
+      const baseLeft = previewWrap.offsetLeft;
+      const baseTop = previewWrap.offsetTop;
       const { w, h } = getUnscaledSize();
       const sw = w * scale;
       const sh = h * scale;
-      const vw = dropRect.width;
-      const vh = dropRect.height;
+      const vw = dropzone.clientWidth || 1;
+      const vh = dropzone.clientHeight || 1;
 
       if (sw <= vw) {
         tx = (vw - sw) / 2 - baseLeft;
@@ -120,14 +118,19 @@
       if (Math.abs(nextScale - scale) < 1e-4) return;
 
       const dropRect = dropzone.getBoundingClientRect();
-      const wrapRect = previewWrap.getBoundingClientRect();
-      const baseLeft = wrapRect.left - dropRect.left - tx;
-      const baseTop = wrapRect.top - dropRect.top - ty;
+      const baseLeft = previewWrap.offsetLeft;
+      const baseTop = previewWrap.offsetTop;
+      const vw = dropzone.clientWidth || dropRect.width || 1;
+      const vh = dropzone.clientHeight || dropRect.height || 1;
 
       const anchorX =
-        typeof clientX === "number" ? clientX - dropRect.left : dropRect.width / 2;
+        typeof clientX === "number"
+          ? clientX - dropRect.left - dropzone.clientLeft
+          : vw / 2;
       const anchorY =
-        typeof clientY === "number" ? clientY - dropRect.top : dropRect.height / 2;
+        typeof clientY === "number"
+          ? clientY - dropRect.top - dropzone.clientTop
+          : vh / 2;
 
       const localX = (anchorX - baseLeft - tx) / scale;
       const localY = (anchorY - baseTop - ty) / scale;
@@ -244,11 +247,23 @@
         if (!hasPreview) return;
         e.preventDefault();
         if (isDrawingCrop) return;
-        const factor = Math.exp(-e.deltaY * 0.0018);
+        const dy = clamp(e.deltaY, -120, 120);
+        const factor = Math.exp(-dy * 0.0022);
         zoomBy(factor, e.clientX, e.clientY);
       },
       { passive: false }
     );
+
+    dropzone.addEventListener("dblclick", function (e) {
+      if (!hasPreview || cropMode || isDrawingCrop) return;
+      if (e.target.closest(".chip-btn") || e.target.closest(".candidate-box")) return;
+      e.preventDefault();
+      if (scale < 2.0) {
+        setZoom(2.5, e.clientX, e.clientY);
+      } else {
+        setZoom(1, e.clientX, e.clientY);
+      }
+    });
 
     dropzone.addEventListener("pointerdown", function (e) {
       if (!hasPreview) return;

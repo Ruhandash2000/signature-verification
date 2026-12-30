@@ -139,9 +139,10 @@
               <div id="refHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
                 <span>Drop file to replace</span>
               </div>
+              <span id="refViewerHint" class="viewer-hint hidden" aria-hidden="true"></span>
             </div>
 
-            <div id="refZoomBar" class="zoom-toolbar hidden" aria-label="Reference document zoom controls">
+            <div id="refZoomBar" class="zoom-toolbar hidden" aria-label="Reference document zoom and selection controls">
               <button id="refZoomOut" class="zoom-btn" type="button" aria-label="Zoom out">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <line x1="5" y1="12" x2="19" y2="12" />
@@ -155,6 +156,8 @@
                 </svg>
               </button>
               <button id="refZoomReset" class="zoom-btn zoom-btn-reset" type="button">Reset</button>
+              <span class="zoom-divider" aria-hidden="true"></span>
+              <button id="refCropBtn" class="chip-btn hidden" type="button">Select Area</button>
             </div>
 
             <div class="card-footer">
@@ -163,7 +166,6 @@
                 <span id="refFileSize" class="file-size"></span>
               </div>
               <div class="footer-actions">
-                <button id="refCropBtn" class="chip-btn hidden" type="button">Select Area</button>
                 <button id="refChangeBtn" class="chip-btn hidden" type="button">Change file</button>
                 <button id="refClearBtn" class="text-btn hidden" type="button">Clear</button>
               </div>
@@ -213,9 +215,10 @@
               <div id="queryHoverOverlay" class="replace-overlay hidden" aria-hidden="true">
                 <span>Drop file to replace</span>
               </div>
+              <span id="queryViewerHint" class="viewer-hint hidden" aria-hidden="true"></span>
             </div>
 
-            <div id="queryZoomBar" class="zoom-toolbar hidden" aria-label="Target document zoom controls">
+            <div id="queryZoomBar" class="zoom-toolbar hidden" aria-label="Target document zoom and selection controls">
               <button id="queryZoomOut" class="zoom-btn" type="button" aria-label="Zoom out">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <line x1="5" y1="12" x2="19" y2="12" />
@@ -229,6 +232,8 @@
                 </svg>
               </button>
               <button id="queryZoomReset" class="zoom-btn zoom-btn-reset" type="button">Reset</button>
+              <span class="zoom-divider" aria-hidden="true"></span>
+              <button id="queryCropBtn" class="chip-btn hidden" type="button">Select Area</button>
             </div>
 
             <div class="card-footer">
@@ -237,7 +242,6 @@
                 <span id="queryFileSize" class="file-size"></span>
               </div>
               <div class="footer-actions">
-                <button id="queryCropBtn" class="chip-btn hidden" type="button">Select Area</button>
                 <button id="queryChangeBtn" class="chip-btn hidden" type="button">Change file</button>
                 <button id="queryClearBtn" class="text-btn hidden" type="button">Clear</button>
               </div>
