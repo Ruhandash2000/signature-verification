@@ -8,7 +8,7 @@ shadows, watermarks, and isolated speckle noise removed.
 from __future__ import annotations
 
 import base64
-from typing import Tuple
+from typing import Optional, Tuple
 
 import cv2
 import numpy as np
@@ -199,6 +199,94 @@ def preprocess_signature(
     deskewed = deskew_binary(cleaned)
     final_canvas = crop_and_resize(deskewed, target_size=target_size, padding=8)
     return final_canvas
+
+
+def preprocess_grayscale_ink(
+    image: np.ndarray,
+    target_size: Tuple[int, int] = TARGET_SIZE,
+    padding: int = 8,
+) -> Optional[np.ndarray]:
+    """Extract non-destructive grayscale ink strokes onto a fixed (H, W) canvas.
+
+    Preserves stroke thickness and pen pressure (no hard binarization or thinning),
+    while suppressing faint colored ID-card guilloche patterns and uneven lighting.
+    Returns uint8 `(target_h, target_w)` with ink in (0..255] on a black (0)
+    background, or `None` if no valid signature ink is present.
+    """
+    if image is None or image.size == 0 or min(image.shape[:2]) < 8:
+        return None
+
+    # Blend LAB L-channel (keeps colored pens) with Red channel (suppresses red/pink guilloche)
+    if image.ndim == 2:
+        gray = image.astype(np.uint8) if image.dtype == np.uint8 else np.clip(image, 0, 255).astype(np.uint8)
+    elif image.ndim == 3 and image.shape[2] >= 3:
+        bgr = image[:, :, :3]
+        if bgr.dtype != np.uint8:
+            bgr = np.clip(bgr, 0, 255).astype(np.uint8)
+        lab_l = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)[:, :, 0]
+        red = bgr[:, :, 2]
+        gray = cv2.addWeighted(lab_l, 0.6, red, 0.4, 0)
+    else:
+        return None
+
+    h, w = gray.shape[:2]
+    if max(h, w) > 440:
+        scale = 440.0 / float(max(h, w))
+        gray = cv2.resize(
+            gray,
+            (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    normalized = normalize_illumination(gray)
+    ink = (255 - normalized).astype(np.uint8)
+
+    # Otsu threshold on ink strength separates pen strokes from paper/pattern noise
+    otsu_t, _ = cv2.threshold(ink, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    low = max(18, int(round(float(otsu_t) * 0.65)))
+    ink_f = ink.astype(np.float32)
+    mask = (ink > max(32, low)).astype(np.uint8)
+
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if num_labels <= 1:
+        return None
+    keep = stats[:, cv2.CC_STAT_AREA] >= 15
+    keep[0] = False
+    if not np.any(keep):
+        return None
+
+    clean_mask = keep[labels]
+    ink_f = np.where(ink_f >= low, ink_f - low, 0.0)
+    max_val = float(ink_f[clean_mask].max()) if np.any(clean_mask) else 0.0
+    if max_val < 1.0:
+        return None
+
+    # Smoothly contrast-stretch ink pixels to [0, 255]
+    stretched = np.clip((ink_f / max_val) * 255.0, 0.0, 255.0).astype(np.uint8)
+
+    ys, xs = np.where(clean_mask)
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    roi = stretched[y0:y1, x0:x1]
+    rh, rw = roi.shape[:2]
+    if rh < 2 or rw < 2:
+        return None
+
+    target_h, target_w = target_size
+    avail_w = max(1, target_w - 2 * padding)
+    avail_h = max(1, target_h - 2 * padding)
+    scale = min(avail_w / float(rw), avail_h / float(rh))
+    new_w = max(1, int(round(rw * scale)))
+    new_h = max(1, int(round(rh * scale)))
+
+    interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
+    resized = cv2.resize(roi, (new_w, new_h), interpolation=interp)
+
+    canvas = np.zeros((target_h, target_w), dtype=np.uint8)
+    offset_x = (target_w - new_w) // 2
+    offset_y = (target_h - new_h) // 2
+    canvas[offset_y : offset_y + new_h, offset_x : offset_x + new_w] = resized
+    return canvas
 
 
 def preprocess_for_model(

@@ -1,10 +1,13 @@
 """Google Colab / GPU trainer for the MobileNetV3-Large Signature Verifier.
 
 Trains a 1-channel MobileNetV3-Large embedder using:
-  - Shared `backend/ink.py` (`canonical()`) preprocessing for BOTH training and inference
-  - Realistic ID-card degradation (`degrade_as_id_card`) on one side of each pair
-  - ArcFace loss over writer IDs + hard-negative triplet margin loss on skilled forgeries
-  - Stratified writer-level split (train / calibration / test — zero writer leakage)
+  - Shared `backend/preprocess.py` (`preprocess_grayscale_ink()`) for BOTH
+    training and inference (preserves stroke width & pen pressure, NO thinning)
+  - Realistic, non-destructive ID-card degradation on one side of pairs
+  - Combined loss: In-batch InfoNCE + Hard-Negative Skilled-Forgery Loss
+    + Warmup ArcFace (avoids cold-start collapse)
+  - Avg + Max global pooling head for sharper signature representation
+  - Stratified writer-level split (train / calibration / test — zero leakage)
   - Platt scaling calibration (for `backend/decide.py`) on cross-domain pairs
   - Single-file ONNX export (`siamese_sig.onnx`) + metadata + calibration JSON
 
@@ -12,11 +15,7 @@ Usage (Colab T4 GPU):
   python -m training.train_mobilenet_verifier \\
       --data-dir data/real_signatures \\
       --output-dir exported_weights \\
-      --epochs 20 --batch-size 32 --samples-per-epoch 6000
-
-Quick local end-to-end check:
-  .\\.venv\\Scripts\\python.exe -m training.train_mobilenet_verifier \\
-      --smoke-test --output-dir .tmp_smoke
+      --epochs 25 --batch-size 48 --samples-per-epoch 8000
 """
 
 from __future__ import annotations
@@ -41,33 +40,10 @@ from sklearn.metrics import roc_auc_score, roc_curve
 from torch.utils.data import DataLoader, Dataset
 import torchvision
 
-try:
-    from backend.ink import canonical as ink_canonical
-except Exception as exc:  # pragma: no cover - import guard
-    raise ImportError(
-        "Failed to import `backend.ink.canonical`. "
-        "Ensure you run from the repo root with `opencv-contrib-python-headless` installed."
-    ) from exc
+from backend.preprocess import preprocess_grayscale_ink
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 TARGET_SIZE: Tuple[int, int] = (150, 220)  # (H, W)
-
-
-def _check_ximgproc() -> bool:
-    """Return True if cv2.ximgproc.thinning is available (requires opencv-contrib)."""
-    return hasattr(cv2, "ximgproc") and hasattr(cv2.ximgproc, "thinning")
-
-
-def canonical_preprocess(bgr: np.ndarray, size: Tuple[int, int] = TARGET_SIZE) -> Optional[np.ndarray]:
-    """Run shared `backend.ink.canonical` preprocessing (H, W) uint8 in {0, 255}."""
-    if bgr is None or bgr.size == 0 or min(bgr.shape[:2]) < 8:
-        return None
-    if not _check_ximgproc():
-        raise RuntimeError(
-            "cv2.ximgproc.thinning is required by backend/ink.py. "
-            "Install `opencv-contrib-python-headless` (e.g. `pip install opencv-contrib-python-headless`)."
-        )
-    return ink_canonical(bgr, size=size, stroke=3)
 
 
 def seed_everything(seed: int) -> None:
@@ -79,51 +55,51 @@ def seed_everything(seed: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Augmentations & ID-card Domain Degradation
+# Augmentations & Non-Destructive ID-Card Domain Degradation
 # ---------------------------------------------------------------------------
 
 def degrade_as_id_card(bgr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Simulate a small, faint, guilloche-backed ID card signature scan.
+    """Simulate a realistic, non-destructive ID-card signature scan.
 
-    Applied BEFORE `ink.canonical()` so the model learns invariance to
-    ID-card-to-paper domain shift.
+    Uses soft guilloche patterns (195-232 on 235-250 background), moderate
+    downscaling (120-240 px width), mild blur, and JPEG compression so real
+    signature strokes remain intact.
     """
     h, w = bgr.shape[:2]
     if h < 12 or w < 12:
         return bgr
 
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    bg_level = float(rng.uniform(210.0, 240.0))
+    bg_level = float(rng.uniform(235.0, 250.0))
     bg = np.full((h, w, 3), bg_level, dtype=np.float32)
-    for _ in range(3):
-        freq = float(rng.uniform(0.08, 0.28))
+    for _ in range(2):
+        freq = float(rng.uniform(0.08, 0.24))
         phase = float(rng.uniform(0.0, 2.0 * math.pi))
-        amp = float(rng.uniform(4.0, 8.0))
-        wave = np.sin(freq * yy + amp * np.sin(freq * 0.3 * xx + phase)) > 0.85
-        bg[wave] = rng.uniform(150.0, 215.0, size=3)
+        amp = float(rng.uniform(3.0, 6.0))
+        wave = np.sin(freq * yy + amp * np.sin(freq * 0.3 * xx + phase)) > 0.87
+        bg[wave] = rng.uniform(195.0, 232.0, size=3)
 
     alpha = np.clip((255.0 - bgr.astype(np.float32)) / 255.0, 0.0, 1.0)
-    alpha *= float(rng.uniform(0.55, 1.0))
+    alpha *= float(rng.uniform(0.70, 1.0))
     out = np.clip(bg * (1.0 - alpha), 0.0, 255.0).astype(np.uint8)
 
-    # Simulate lower scan DPI on ID card signature crop
-    nw = int(rng.integers(75, 185))
-    nh = max(16, int(round(h * nw / float(max(1, w)))))
+    # Moderate lower scan DPI
+    nw = int(rng.integers(120, 241))
+    nh = max(24, int(round(h * nw / float(max(1, w)))))
     out = cv2.resize(out, (nw, nh), interpolation=cv2.INTER_AREA)
 
-    sigma = float(rng.uniform(0.2, 1.0))
+    sigma = float(rng.uniform(0.2, 0.7))
     out = cv2.GaussianBlur(out, (3, 3), sigma)
 
-    quality = int(rng.integers(38, 88))
+    quality = int(rng.integers(55, 93))
     ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, quality])
     if ok:
         decoded = cv2.imdecode(buf, cv2.IMREAD_COLOR)
         if decoded is not None:
             out = decoded
 
-    # Mild brightness/contrast shift
-    gain = float(rng.uniform(0.88, 1.12))
-    bias = float(rng.uniform(-12.0, 12.0))
+    gain = float(rng.uniform(0.92, 1.08))
+    bias = float(rng.uniform(-8.0, 8.0))
     out = np.clip(out.astype(np.float32) * gain + bias, 0.0, 255.0).astype(np.uint8)
     return cv2.resize(out, (w, h), interpolation=cv2.INTER_CUBIC)
 
@@ -132,7 +108,7 @@ def augment_geometric(bgr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Mild natural rotation, scale, and shift jitter on white paper."""
     h, w = bgr.shape[:2]
     angle = float(rng.uniform(-6.0, 6.0))
-    scale = float(rng.uniform(0.93, 1.07))
+    scale = float(rng.uniform(0.92, 1.08))
     tx = float(rng.uniform(-0.03, 0.03)) * w
     ty = float(rng.uniform(-0.03, 0.03)) * h
     mat = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, scale)
@@ -168,12 +144,7 @@ def _collect_images(folder: Path) -> List[Path]:
 
 
 def discover_writers(data_dir: Path) -> List[Dict[str, object]]:
-    """Discover writers with genuine and forged images under `data_dir`.
-
-    Supports both:
-      - `<data_dir>/<lang>/<writer_id>/genuine/*` and `forged/*`
-      - `<data_dir>/<writer_id>/real_*` and `forged_*`
-    """
+    """Discover writers with genuine and forged images under `data_dir`."""
     if not data_dir.is_dir():
         return []
 
@@ -270,7 +241,6 @@ def _create_synthetic_writers(base_dir: Path, n_writers: int = 12, seed: int = 4
         (wdir / "genuine").mkdir(parents=True, exist_ok=True)
         (wdir / "forged").mkdir(parents=True, exist_ok=True)
 
-        # Unique writer curve profile
         n_pts = 7
         xs = np.linspace(25, 255, n_pts)
         ys = rng.uniform(35, 115, size=n_pts)
@@ -291,11 +261,11 @@ def _create_synthetic_writers(base_dir: Path, n_writers: int = 12, seed: int = 4
 
 
 # ---------------------------------------------------------------------------
-# PyTorch Dataset, Model, and Loss
+# PyTorch Dataset, Model, and Combined Loss
 # ---------------------------------------------------------------------------
 
-def _to_tensor(gray_mask: np.ndarray) -> torch.Tensor:
-    return torch.from_numpy((gray_mask.astype(np.float32) / 255.0)[None, :, :])
+def _to_tensor(gray_ink: np.ndarray) -> torch.Tensor:
+    return torch.from_numpy((gray_ink.astype(np.float32) / 255.0)[None, :, :])
 
 
 def _prepare_sample(
@@ -311,20 +281,20 @@ def _prepare_sample(
         bgr = augment_geometric(bgr, rng)
     if degrade:
         bgr = degrade_as_id_card(bgr, rng)
-    canon = canonical_preprocess(bgr, size=TARGET_SIZE)
-    if canon is None:
+    ink = preprocess_grayscale_ink(bgr, target_size=TARGET_SIZE)
+    if ink is None:
         return None
-    return _to_tensor(canon)
+    return _to_tensor(ink)
 
 
 class SignatureTripletDataset(Dataset):
-    """Yields `(anchor, positive, forgery, writer_idx)` for ArcFace + Triplet training."""
+    """Yields `(anchor, positive, forgery, writer_idx)` using grayscale ink preprocessing."""
 
     def __init__(
         self,
         writers: Sequence[Dict[str, object]],
         samples_per_epoch: int,
-        id_degrade_prob: float = 0.65,
+        id_degrade_prob: float = 0.45,
         seed: int = 42,
     ) -> None:
         self.writers = list(writers)
@@ -348,7 +318,6 @@ class SignatureTripletDataset(Dataset):
             a_idx, p_idx = rng.choice(len(gen_list), size=2, replace=False)
             f_idx = int(rng.integers(0, len(frg_list)))
 
-            # Randomly degrade one side as an ID card for cross-domain robustness
             degrade_a = False
             degrade_p = False
             if rng.random() < self.id_degrade_prob:
@@ -369,7 +338,7 @@ class SignatureTripletDataset(Dataset):
 
 
 class Embedder(nn.Module):
-    """Pretrained MobileNetV3-Large adapted for 1-channel (150x220) signature crops."""
+    """Pretrained MobileNetV3-Large with Avg+Max global pooling for 1-channel crops."""
 
     def __init__(self, dim: int = 128, pretrained: bool = True) -> None:
         super().__init__()
@@ -381,29 +350,41 @@ class Embedder(nn.Module):
             conv.weight.copy_(old.weight.sum(dim=1, keepdim=True))
         m.features[0][0] = conv
         self.features = m.features
-        self.head = nn.Sequential(nn.Linear(960, dim), nn.BatchNorm1d(dim))
+        self.head = nn.Sequential(
+            nn.Linear(960 * 2, 256),
+            nn.BatchNorm1d(256),
+            nn.Hardswish(),
+            nn.Dropout(0.2),
+            nn.Linear(256, dim),
+            nn.BatchNorm1d(dim),
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        feat = self.features(x).mean(dim=(2, 3))
+        fmap = self.features(x)
+        avg_pool = fmap.mean(dim=(2, 3))
+        max_pool = fmap.amax(dim=(2, 3))
+        feat = torch.cat([avg_pool, max_pool], dim=1)
         return F.normalize(self.head(feat), dim=1)
 
 
-class ArcFaceWithForgeries(nn.Module):
-    """ArcFace loss on writer IDs + hard-negative triplet margin loss on skilled forgeries."""
+class CombinedSignatureLoss(nn.Module):
+    """In-batch InfoNCE + hard-negative forgery triplet + warmup ArcFace."""
 
     def __init__(
         self,
         n_writers: int,
         dim: int = 128,
-        s: float = 30.0,
-        m: float = 0.30,
-        triplet_margin: float = 0.25,
+        temperature: float = 0.07,
+        arc_s: float = 20.0,
+        arc_m_target: float = 0.20,
+        arc_weight: float = 0.30,
     ) -> None:
         super().__init__()
         self.W = nn.Parameter(torch.randn(n_writers, dim) * 0.02)
-        self.s = float(s)
-        self.m = float(m)
-        self.triplet_margin = float(triplet_margin)
+        self.temperature = float(temperature)
+        self.arc_s = float(arc_s)
+        self.arc_m_target = float(arc_m_target)
+        self.arc_weight = float(arc_weight)
 
     def forward(
         self,
@@ -411,26 +392,42 @@ class ArcFaceWithForgeries(nn.Module):
         positive: torch.Tensor,
         forgery: torch.Tensor,
         writer: torch.Tensor,
+        epoch: int = 1,
     ) -> torch.Tensor:
+        bsz = anchor.size(0)
+        labels = torch.arange(bsz, device=anchor.device)
+
+        # 1. Symmetric in-batch InfoNCE loss (uses every other writer in batch as negative)
+        sim_ap = (anchor @ positive.T) / self.temperature
+        sim_pa = (positive @ anchor.T) / self.temperature
+        infonce = 0.5 * (F.cross_entropy(sim_ap, labels) + F.cross_entropy(sim_pa, labels))
+
+        # 2. Hard-negative skilled-forgery margin loss
+        pos_cos = (anchor * positive).sum(dim=1)
+        frg_cos = (anchor * forgery).sum(dim=1)
+        hard_loss = F.relu(frg_cos - pos_cos + 0.35).mean() + 0.5 * F.relu(frg_cos - 0.15).mean()
+
+        # 3. Warmup ArcFace loss (ramped margin over epochs 1..4 to avoid cold-start collapse)
+        ramp = min(1.0, max(0.0, (epoch - 1) / 3.0))
+        arc_m = self.arc_m_target * ramp
         emb = torch.cat([anchor, positive], dim=0)
         y = torch.cat([writer, writer], dim=0)
-
         w_norm = F.normalize(self.W, dim=1)
         cos = torch.clamp(emb @ w_norm.T, -1.0 + 1e-6, 1.0 - 1e-6)
-        one_hot = F.one_hot(y, num_classes=cos.shape[1]).to(cos.dtype)
-        theta = torch.acos(cos)
-        target_cos = torch.cos(torch.clamp(theta + self.m, max=math.pi))
-        logits = self.s * torch.where(one_hot > 0.5, target_cos, cos)
-        arc = F.cross_entropy(logits, y)
+        if arc_m > 0.0:
+            one_hot = F.one_hot(y, num_classes=cos.shape[1]).to(cos.dtype)
+            theta = torch.acos(cos)
+            target_cos = torch.cos(torch.clamp(theta + arc_m, max=math.pi))
+            logits = self.arc_s * torch.where(one_hot > 0.5, target_cos, cos)
+        else:
+            logits = self.arc_s * cos
+        arc_loss = F.cross_entropy(logits, y)
 
-        pos_sim = (anchor * positive).sum(dim=1)
-        neg_sim = (anchor * forgery).sum(dim=1)
-        hard = F.relu(neg_sim - pos_sim + self.triplet_margin).mean()
-        return arc + hard
+        return infonce + hard_loss + self.arc_weight * arc_loss
 
 
 # ---------------------------------------------------------------------------
-# Cross-Domain Evaluation & Platt Calibration
+# Evaluation & Platt Calibration
 # ---------------------------------------------------------------------------
 
 def _build_eval_pairs(
@@ -438,10 +435,6 @@ def _build_eval_pairs(
     max_pairs_per_writer: int = 6,
     seed: int = 123,
 ) -> List[Tuple[Path, Path, int, bool]]:
-    """Build balanced cross-domain (one side ID-degraded) evaluation pairs.
-
-    Returns list of `(path_a, path_b, same_label, degrade_a)`.
-    """
     rng = random.Random(seed)
     pairs: List[Tuple[Path, Path, int, bool]] = []
     n_w = len(writers)
@@ -452,18 +445,15 @@ def _build_eval_pairs(
         gen: List[Path] = w["genuine"]  # type: ignore[assignment]
         frg: List[Path] = w["forged"]  # type: ignore[assignment]
 
-        # Genuine pairs
         g_pairs = [(gen[i], gen[j]) for i in range(len(gen)) for j in range(i + 1, len(gen))]
         rng.shuffle(g_pairs)
         for p1, p2 in g_pairs[:max_pairs_per_writer]:
             pairs.append((p1, p2, 1, rng.random() < 0.5))
 
-        # Skilled forgery pairs (hardest negatives)
         f_pairs = [(gen[i % len(gen)], frg[i % len(frg)]) for i in range(min(max_pairs_per_writer, max(len(frg), 1)))]
         for p1, p2 in f_pairs:
             pairs.append((p1, p2, 0, rng.random() < 0.5))
 
-        # Random forgery pairs (if multiple writers exist)
         if n_w > 1:
             other_idx = (idx + rng.randint(1, n_w - 1)) % n_w
             other_gen: List[Path] = writers[other_idx]["genuine"]  # type: ignore[assignment]
@@ -477,6 +467,7 @@ def _score_pairs(
     model: nn.Module,
     pairs: Sequence[Tuple[Path, Path, int, bool]],
     device: torch.device,
+    cross_domain: bool = True,
     seed: int = 321,
 ) -> Tuple[np.ndarray, np.ndarray]:
     model.eval()
@@ -489,8 +480,8 @@ def _score_pairs(
     pair_labels: List[int] = []
 
     for p_a, p_b, label, degrade_a in pairs:
-        ta = _prepare_sample(p_a, rng, degrade=degrade_a, augment=False)
-        tb = _prepare_sample(p_b, rng, degrade=not degrade_a, augment=False)
+        ta = _prepare_sample(p_a, rng, degrade=(cross_domain and degrade_a), augment=False)
+        tb = _prepare_sample(p_b, rng, degrade=(cross_domain and (not degrade_a)), augment=False)
         if ta is None or tb is None:
             continue
         tensors_a.append(ta)
@@ -511,7 +502,6 @@ def _score_pairs(
 
 
 def compute_eer(cos: np.ndarray, same: np.ndarray) -> Tuple[float, float]:
-    """Return `(eer, roc_auc)`."""
     if len(np.unique(same)) < 2:
         return 0.5, 0.5
     fpr, tpr, _ = roc_curve(same, cos)
@@ -528,7 +518,6 @@ def fit_calibration(
     far: float = 0.01,
     frr: float = 0.02,
 ) -> Dict[str, float]:
-    """Fit Platt scaling calibration compatible with `backend/decide.py`."""
     cos = np.asarray(cos, dtype=np.float64)
     same = np.asarray(same, dtype=np.int32)
     lr = LogisticRegression(C=1e6, class_weight="balanced")
@@ -586,7 +575,6 @@ def export_and_verify_onnx(
 
     torch.onnx.export(model_cpu, dummy, str(onnx_path), **export_kwargs)
 
-    # Parity verification against ONNX Runtime
     with torch.no_grad():
         pt_out = model_cpu(dummy).numpy()
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
@@ -596,12 +584,10 @@ def export_and_verify_onnx(
     if max_diff > 1e-3:
         raise RuntimeError(f"ONNX output mismatch (max_abs_diff={max_diff:.6e} > 1e-3)")
 
-    # Save calibration JSON for backend/decide.py
     cal_path.write_text(json.dumps(cal_dict, indent=2), encoding="utf-8")
 
-    # Save metadata JSON for backend/verify.py
     meta = {
-        "pipeline": "ink_mobilenetv3",
+        "pipeline": "gray_ink_mobilenetv3",
         "embedding_dim": int(embedding_dim),
         "input_size": [TARGET_SIZE[0], TARGET_SIZE[1]],
         "calibration_file": cal_path.name,
@@ -655,7 +641,7 @@ def train(args: argparse.Namespace) -> None:
     dataset = SignatureTripletDataset(
         train_w,
         samples_per_epoch=samples_per_epoch,
-        id_degrade_prob=0.65,
+        id_degrade_prob=0.45,
         seed=args.seed,
     )
     loader = DataLoader(
@@ -668,16 +654,32 @@ def train(args: argparse.Namespace) -> None:
     )
 
     model = Embedder(dim=128, pretrained=pretrained).to(device)
-    criterion = ArcFaceWithForgeries(n_writers=len(train_w), dim=128, s=30.0, m=0.30, triplet_margin=0.25).to(device)
+    criterion = CombinedSignatureLoss(
+        n_writers=len(train_w),
+        dim=128,
+        temperature=0.07,
+        arc_s=20.0,
+        arc_m_target=0.20,
+        arc_weight=0.30,
+    ).to(device)
 
     optimizer = torch.optim.AdamW(
         [
-            {"params": model.features.parameters(), "lr": 1e-4, "weight_decay": 1e-4},
-            {"params": model.head.parameters(), "lr": 1e-3, "weight_decay": 1e-4},
-            {"params": criterion.parameters(), "lr": 1e-3, "weight_decay": 0.0},
+            {"params": model.features.parameters(), "lr": 3e-4, "weight_decay": 1e-4},
+            {"params": model.head.parameters(), "lr": 1.5e-3, "weight_decay": 1e-4},
+            {"params": criterion.parameters(), "lr": 1.5e-3, "weight_decay": 0.0},
         ]
     )
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
+
+    warmup_epochs = min(2, max(0, epochs - 1))
+
+    def lr_lambda(ep: int) -> float:
+        if warmup_epochs > 0 and ep < warmup_epochs:
+            return float(ep + 1) / float(warmup_epochs + 1)
+        progress = float(ep - warmup_epochs) / float(max(1, epochs - warmup_epochs))
+        return 0.05 + 0.95 * 0.5 * (1.0 + math.cos(math.pi * progress))
+
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
@@ -706,9 +708,13 @@ def train(args: argparse.Namespace) -> None:
                 emb_a = model(anc)
                 emb_p = model(pos)
                 emb_f = model(frg)
-                loss = criterion(emb_a, emb_p, emb_f, w_idx)
+                loss = criterion(emb_a, emb_p, emb_f, w_idx, epoch=epoch)
 
             scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(
+                list(model.parameters()) + list(criterion.parameters()), max_norm=5.0
+            )
             scaler.step(optimizer)
             scaler.update()
 
@@ -718,12 +724,15 @@ def train(args: argparse.Namespace) -> None:
         scheduler.step()
         avg_loss = running_loss / max(1, steps)
 
-        cal_cos, cal_same = _score_pairs(model, cal_pairs, device=device, seed=args.seed + epoch)
+        clean_cos, clean_same = _score_pairs(model, cal_pairs, device=device, cross_domain=False, seed=args.seed + epoch)
+        clean_eer, clean_auc = compute_eer(clean_cos, clean_same)
+        cal_cos, cal_same = _score_pairs(model, cal_pairs, device=device, cross_domain=True, seed=args.seed + epoch)
         val_eer, val_auc = compute_eer(cal_cos, cal_same)
         elapsed = time.perf_counter() - t0
         print(
             f"Epoch {epoch:02d}/{epochs:02d} | loss={avg_loss:.4f} | "
-            f"cal_eer={val_eer * 100:.2f}% | cal_auc={val_auc:.4f} | {elapsed:.1f}s"
+            f"clean_eer={clean_eer * 100:.2f}% (auc={clean_auc:.4f}) | "
+            f"xdom_eer={val_eer * 100:.2f}% (auc={val_auc:.4f}) | {elapsed:.1f}s"
         )
 
         if val_eer <= best_eer or best_state is None:
@@ -733,13 +742,11 @@ def train(args: argparse.Namespace) -> None:
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    # Final calibration on calibration split
-    cal_cos, cal_same = _score_pairs(model, cal_pairs, device=device, seed=args.seed + 900)
+    cal_cos, cal_same = _score_pairs(model, cal_pairs, device=device, cross_domain=True, seed=args.seed + 900)
     cal_dict = fit_calibration(cal_cos, cal_same, far=0.01, frr=0.02)
-    print(f"Calibration metrics: {json.dumps(cal_dict, indent=2)}")
+    print(f"Calibration metrics (cross-domain): {json.dumps(cal_dict, indent=2)}")
 
-    # Unbiased evaluation on held-out test split
-    test_cos, test_same = _score_pairs(model, test_pairs, device=device, seed=args.seed + 901)
+    test_cos, test_same = _score_pairs(model, test_pairs, device=device, cross_domain=True, seed=args.seed + 901)
     test_eer, test_auc = compute_eer(test_cos, test_same)
     test_pos = test_cos[test_same == 1]
     test_frr_at_far = float((test_pos < cal_dict["t_match"]).mean()) if len(test_pos) else 1.0
@@ -748,7 +755,7 @@ def train(args: argparse.Namespace) -> None:
         "roc_auc": round(test_auc, 6),
         "frr_at_far": round(test_frr_at_far, 6),
     }
-    print(f"Held-out Test metrics: {json.dumps(test_metrics, indent=2)}")
+    print(f"Held-out Test metrics (cross-domain): {json.dumps(test_metrics, indent=2)}")
 
     output_dir = Path(args.output_dir)
     onnx_path, meta_path, cal_path = export_and_verify_onnx(
@@ -764,9 +771,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train MobileNetV3-Large Signature Verifier")
     parser.add_argument("--data-dir", type=str, default="data/real_signatures")
     parser.add_argument("--output-dir", type=str, default="exported_weights")
-    parser.add_argument("--epochs", type=int, default=20)
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--samples-per-epoch", type=int, default=4000)
+    parser.add_argument("--epochs", type=int, default=25)
+    parser.add_argument("--batch-size", type=int, default=48)
+    parser.add_argument("--samples-per-epoch", type=int, default=8000)
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--smoke-test", action="store_true", help="Fast 1-epoch CPU synthetic test")
